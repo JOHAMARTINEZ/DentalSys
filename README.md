@@ -13,8 +13,8 @@ DentalSys centraliza en una sola plataforma la información que la clínica gest
 | Indicador | Valor |
 |---|---|
 | Historias de usuario implementadas | 20 de 21 |
-| Endpoints REST | 76, en 18 controladores |
-| Vistas del frontend | 19 |
+| Endpoints REST | 79, en 19 controladores (documentados con Swagger) |
+| Vistas del frontend | 21 |
 | Tablas de la base de datos | 25 + 1 vista |
 | Perfiles de acceso | Administración, recepción, odontólogo y paciente |
 
@@ -26,7 +26,7 @@ La historia pendiente es la **HU-21 (asistente virtual)**. Está implementada, p
 
 | Integrante | Rol |
 |---|---|
-| Johanna Martínez Sanhueza | Desarrolladora Full Stack |
+| Johanna Martínez Sanhueza | Desarrolladora Full Stack · diseño del modelo de datos v2 |
 | Cristian Muñoz Cortes | Desarrollador Full Stack |
 
 Ambos integrantes compartieron los roles de Product Owner y Scrum Master. La planificación y el seguimiento se gestionaron en Jira (proyecto DENTAL).
@@ -37,11 +37,11 @@ Ambos integrantes compartieron los roles de Product Owner y Scrum Master. La pla
 
 | Perfil | Qué puede hacer |
 |---|---|
-| **Visitante (sin cuenta)** | Ver la clínica, consultar disponibilidad, reservar una hora y crear su cuenta de paciente. |
-| **Paciente** | Ver y cancelar sus citas, reservar horas, revisar sus atenciones, responder presupuestos, ver sus pagos y comprobantes y actualizar su perfil y sus preferencias de notificación. |
-| **Recepcionista** | Gestionar pacientes (incluido apoderado para menores), agenda por sucursal, horarios y bloqueos de los odontólogos, pagos con comprobante y estado de los presupuestos. |
-| **Odontólogo** | Ver su jornada, registrar la ficha clínica con odontograma, registrar y cerrar atenciones, y crear presupuestos con tratamientos y piezas dentales. |
-| **Administrador** | Todo lo de recepción, además de la gestión de usuarios del personal, el catálogo de tratamientos y los indicadores de la clínica. |
+| **Visitante (sin cuenta)** | Conocer las dos sucursales (horario, mapa referencial y estado "abierto ahora") y al equipo, reservar una hora eligiendo entre los próximos días con horas libres, agregarla a su calendario y crear su cuenta de paciente. |
+| **Paciente** | Ver y cancelar sus citas, reservar horas, revisar sus atenciones y su odontograma, responder presupuestos, ver sus pagos y comprobantes y actualizar su perfil y sus preferencias de notificación. |
+| **Recepcionista** | Gestionar pacientes (incluido apoderado para menores) con su resumen financiero, agenda por horas de ambas sucursales, horarios, bloqueos y cobertura de los odontólogos, pagos con comprobante y estado de los presupuestos. |
+| **Odontólogo** | Ver su jornada, revisar la ficha clínica con odontograma interactivo (realizado y planificado), registrar y cerrar atenciones desde la pieza dental, y crear presupuestos con tratamientos, piezas y caras. |
+| **Administrador** | Todo lo de recepción, además de la gestión de usuarios del personal, el catálogo de tratamientos y las estadísticas de la clínica (citas, ingresos, producción por odontólogo, sucursales y presupuestos). |
 
 El asistente virtual está disponible para el personal de la clínica (administración, recepción y odontólogos). Responde dudas administrativas usando solo datos agregados: **no envía a Gemini nombres, RUT ni datos clínicos de pacientes**, y no realiza diagnósticos ni recomendaciones clínicas.
 
@@ -51,8 +51,9 @@ El asistente virtual está disponible para el personal de la clínica (administr
 
 | Capa | Tecnología |
 |---|---|
-| Frontend | React 19, TypeScript, Vite, Material UI 9, React Router |
-| Backend | Java 21, Spring Boot 4.1, Spring Security 7, JWT (jjwt 0.13), Spring Data JPA (Hibernate 7), JdbcTemplate, Bean Validation |
+| Frontend | React 19, TypeScript, Vite, Material UI 9, React Router, gráficos y odontograma propios en SVG |
+| Backend | Java 21, Spring Boot 4.1, Spring Security 7, JWT (jjwt 0.13), Spring Data JPA (Hibernate 7), JdbcTemplate, Bean Validation, springdoc-openapi (Swagger) |
+| Pruebas | JUnit 5 y Mockito |
 | Base de datos | MySQL 8 |
 | Inteligencia artificial | Google Gemini (API REST de Google AI Studio) |
 | Contenedores | Docker Compose (base de datos) |
@@ -87,12 +88,14 @@ DentalSys/
 │       ├── model/           Entidades
 │       ├── dto/             Objetos de entrada y salida de la API
 │       ├── security/        JWT y filtro de autenticación
-│       └── SecurityConfig.java   Permisos por rol y CORS
+│       ├── SecurityConfig.java   Permisos por rol y CORS
+│       └── OpenApiConfig.java    Documentación Swagger
 ├── frontend/                Aplicación web en React
 │   └── src/
-│       ├── pages/           Vistas (gestión y portal del paciente)
-│       ├── components/      Layout, asistente IA y componentes comunes
-│       └── services/        Cliente de la API y utilidades
+│       ├── pages/           Vistas (gestión, portal del paciente y sitio público)
+│       ├── components/      Layout, odontograma, agenda por horas, gráficos, sitio público y asistente IA
+│       ├── tema/            Colores, tipografía y tema compartido
+│       └── services/        Cliente de la API, impresión y utilidades
 ├── database/
 │   └── schema.sql           Script oficial de la base (dentalsys_v2)
 ├── docs/                    Evidencias por fase (grupales e individuales)
@@ -174,6 +177,8 @@ El script solo inserta los roles. Antes de usar el sistema hay que cargar:
 
 Los pacientes crean su propia cuenta desde la página de registro, o la recepción los registra desde *Pacientes*.
 
+Para demostraciones existe un set de datos de prueba (`database/datos_demo.sql`) con las dos sucursales, cuatro odontólogos, el arancel de tratamientos y seis meses de actividad ficticia. Ese archivo se mantiene fuera del repositorio (está en `.gitignore`) porque contiene cuentas y RUT de prueba; antes de ejecutarlo, respalda la base, porque vacía las tablas y vuelve a cargarlas.
+
 ### 4. Backend (puerto 8080)
 
 En PowerShell, desde la raíz del proyecto:
@@ -185,6 +190,14 @@ cd backend
 ```
 
 Para comprobar que funciona: `GET http://localhost:8080/api/health`.
+
+La documentación interactiva de la API queda en `http://localhost:8080/swagger-ui.html`. Para probar rutas protegidas, inicia sesión con `POST /api/auth/login` y pega el token en el botón **Authorize**.
+
+Las pruebas unitarias se ejecutan con:
+
+```powershell
+.\mvnw test
+```
 
 ### 5. Frontend (puerto 5173)
 
@@ -206,8 +219,9 @@ Todas las rutas comienzan con `/api`. Las rutas públicas no requieren sesión; 
 |---|---|---|
 | Salud del servicio | `/api/health` | Público |
 | Autenticación y registro | `/api/auth/login`, `/api/auth/registro` | Público |
+| Información de la clínica | `/api/clinica` (sucursales, horarios y equipo) | Público |
 | Catálogos públicos | `/api/sucursales`, `/api/odontologos`, `/api/motivos-cita` | Público |
-| Disponibilidad y reserva pública | `/api/citas/disponibilidad`, `/api/citas/reserva-publica` | Público |
+| Disponibilidad y reserva pública | `/api/citas/disponibilidad`, `/api/citas/proximos-dias`, `/api/citas/reserva-publica` | Público |
 | Portal del paciente | `/api/portal/**`, `/api/citas/mis-citas`, `/api/citas/reservar`, `/api/presupuestos/mis-presupuestos`, `/api/pagos/mis-pagos` | Paciente |
 | Pacientes | `/api/pacientes` | Personal (recepción y administración modifican) |
 | Citas y agenda | `/api/citas` | Personal (recepción y administración crean y reprograman) |
@@ -219,6 +233,7 @@ Todas las rutas comienzan con `/api`. Las rutas públicas no requieren sesión; 
 | Tratamientos | `/api/tratamientos` | Personal (administración y odontólogo modifican) |
 | Usuarios | `/api/usuarios` | Administración |
 | Indicadores | `/api/dashboard/resumen` | Personal |
+| Estadísticas | `/api/dashboard/estadisticas` | Administración |
 | Asistente IA | `/api/asistente/estado`, `/api/asistente/preguntar` | Personal |
 
 ---
@@ -231,8 +246,7 @@ Las evidencias de cada fase (análisis, épicas, historias de usuario, backlog, 
 
 ## Trabajo futuro
 
-- Documentación interactiva de la API (Swagger/OpenAPI) y colección de Postman.
-- Pruebas automatizadas de integración, rendimiento y seguridad.
+- Colección de Postman y pruebas automatizadas de integración, rendimiento y seguridad.
 - Contenedores para el backend y el frontend (hoy Docker solo levanta la base de datos).
 - Envío de correos de confirmación y gestión de sucursales y motivos desde la interfaz.
 

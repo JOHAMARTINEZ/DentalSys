@@ -1,44 +1,7 @@
--- ============================================================
--- DentalSys - Script oficial de la base de datos (v2)
--- Archivo: database/schema.sql
--- Diseno del modelo v2: Johanna Martinez Sanhueza
---
--- Este script reemplaza al modelo inicial de la Fase 1 (base
--- "dentalsys", 14 tablas). La version anterior queda en el
--- historial de Git.
---
--- Contenido: base dentalsys_v2 con 25 tablas, 1 vista
--- (vw_saldo_presupuesto) y los 4 roles del sistema.
--- No incluye datos de pacientes, usuarios ni catalogos.
---
--- Ejecucion manual (MySQL 8.0.16 o superior):
---   mysql -u root -p < database/schema.sql
--- Con Docker se ejecuta automaticamente al crear el contenedor
--- (ver docker-compose.yml).
--- ============================================================
-
--- ============================================================
--- DentalSys - Schema V3-MVP para evaluacion
--- Base independiente: dentalsys_v2
--- MySQL 8.0.16+
---
--- IMPORTANTE:
--- * Crear una base de pruebas; no modifica dentalsys.
--- * Conserva los nombres de las tablas originales.
--- * No incluye tabla PERSONA.
--- * Doble rol: rol + usuario_rol. usuario.rol queda temporalmente
---   como campo legado hasta adaptar Spring Security/JWT.
--- * Las piezas dentales son opcionales en atenciones y presupuestos.
--- * Cada presupuesto tiene sus propios abonos y saldo calculado.
--- * Los comprobantes se conservan; para corregir un pago se anula
---   con trazabilidad y se registra el movimiento correcto.
--- ============================================================
-
 CREATE DATABASE IF NOT EXISTS dentalsys_v2
   CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
 USE dentalsys_v2;
 
--- 1. USUARIOS Y ROLES
 CREATE TABLE usuario (
     id_usuario INT NOT NULL AUTO_INCREMENT,
     rut VARCHAR(12) NOT NULL,
@@ -83,7 +46,6 @@ INSERT INTO rol (nombre, descripcion) VALUES
 ('ODONTOLOGO','Profesional odontologico'),
 ('PACIENTE','Acceso al portal del paciente');
 
--- 2. SUCURSALES Y ODONTOLOGOS
 CREATE TABLE sucursal (
     id_sucursal INT NOT NULL AUTO_INCREMENT,
     nombre VARCHAR(100) NOT NULL,
@@ -115,7 +77,6 @@ CREATE TABLE odontologo_sucursal (
       FOREIGN KEY (id_sucursal) REFERENCES sucursal(id_sucursal)
 ) ENGINE=InnoDB;
 
--- 3. PACIENTES, FICHA CLINICA Y PREFERENCIAS DE CONTACTO
 CREATE TABLE paciente (
     id_paciente INT NOT NULL AUTO_INCREMENT,
     rut VARCHAR(12) NOT NULL,
@@ -173,7 +134,6 @@ CREATE TABLE preferencia_notificacion (
     )
 ) ENGINE=InnoDB;
 
--- 4. AGENDA
 CREATE TABLE motivo_cita (
     id_motivo INT NOT NULL AUTO_INCREMENT,
     nombre VARCHAR(100) NOT NULL,
@@ -272,7 +232,6 @@ CREATE TABLE historial_cita (
       REFERENCES usuario(id_usuario) ON DELETE SET NULL
 ) ENGINE=InnoDB;
 
--- 5. TRATAMIENTOS Y ATENCIONES
 CREATE TABLE tratamiento (
     id_tratamiento INT NOT NULL AUTO_INCREMENT,
     nombre VARCHAR(150) NOT NULL,
@@ -336,7 +295,6 @@ CREATE TABLE atencion_tratamiento_pieza (
     )
 ) ENGINE=InnoDB;
 
--- 6. DOCUMENTOS CLINICOS
 CREATE TABLE documento_clinico (
     id_documento INT NOT NULL AUTO_INCREMENT,
     tipo_documento ENUM('RECETA','EXAMEN','CONSENTIMIENTO') NOT NULL,
@@ -352,7 +310,6 @@ CREATE TABLE documento_clinico (
     CONSTRAINT fk_docclinico_atencion FOREIGN KEY (id_atencion) REFERENCES atencion(id_atencion)
 ) ENGINE=InnoDB;
 
--- 7. PRESUPUESTOS Y SUS PIEZAS OPCIONALES
 CREATE TABLE presupuesto (
     id_presupuesto INT NOT NULL AUTO_INCREMENT,
     fecha_emision DATE NOT NULL,
@@ -406,9 +363,6 @@ CREATE TABLE presupuesto_tratamiento_pieza (
     )
 ) ENGINE=InnoDB;
 
--- 8. PAGOS, ABONOS Y COMPROBANTES
--- Cada pago representa dinero recibido. Para corregir un movimiento,
--- se anula con responsable/motivo y se registra un nuevo pago correcto.
 CREATE TABLE pago (
     id_pago INT NOT NULL AUTO_INCREMENT,
     fecha_hora DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -465,7 +419,6 @@ CREATE TABLE comprobante_pago (
     CONSTRAINT fk_comprobante_pago_pago FOREIGN KEY (id_pago) REFERENCES pago(id_pago)
 ) ENGINE=InnoDB;
 
--- 9. NOTIFICACIONES Y TRAZABILIDAD DE ENVIO
 CREATE TABLE notificacion (
     id_notificacion BIGINT NOT NULL AUTO_INCREMENT,
     id_paciente INT NOT NULL,
@@ -502,8 +455,6 @@ CREATE TABLE notificacion (
     CONSTRAINT fk_notificacion_comprobante FOREIGN KEY (id_comprobante) REFERENCES comprobante_pago(id_comprobante)
 ) ENGINE=InnoDB;
 
--- 10. VISTA DE SALDOS POR PRESUPUESTO
--- El saldo se calcula; no se almacena duplicado.
 CREATE OR REPLACE VIEW vw_saldo_presupuesto AS
 SELECT
     pr.id_presupuesto,
@@ -517,32 +468,3 @@ SELECT
 FROM presupuesto pr
 LEFT JOIN pago pa ON pa.id_presupuesto = pr.id_presupuesto
 GROUP BY pr.id_presupuesto,pr.id_paciente,pr.estado,pr.monto_total;
-
--- ============================================================
--- NOTAS IMPORTANTES PARA BACKEND
--- ============================================================
--- 1. La FK compuesta valida que el odontologo trabaje en esa sucursal.
--- 2. UNIQUE de cita evita misma hora de inicio para citas no canceladas,
---    pero NO evita solapamientos con horas de inicio distintas.
---    Validar intervalos en Spring Boot con transaccion/bloqueo.
--- 3. Las piezas dentales son opcionales: si no hay pieza, no insertar
---    filas en atencion_tratamiento_pieza/presupuesto_tratamiento_pieza.
--- 4. El saldo se consulta desde vw_saldo_presupuesto. No almacenar saldo.
---    Validar abonos concurrentes y que no superen el saldo en backend.
--- 5. Cada pago tiene un comprobante. No sobrescribir comprobantes ya
---    emitidos: al anular un pago, anular su comprobante en la MISMA
---    transaccion de Spring Boot; luego registrar el movimiento correcto.
--- 6. Antes de registrar un pago asociado a presupuesto, validar en backend
---    que el presupuesto este ACEPTADO (regla funcional por confirmar).
---    La FK compuesta tambien impide asociar el pago a otro paciente.
--- 7. Preferencias y consentimiento de notificacion deben verificarse
---    antes de enviar email/WhatsApp. WhatsApp requiere proveedor/API.
---    Los CHECK de esta tabla mantienen coherentes canal, habilitacion
---    y fecha de consentimiento.
--- 8. Registrar eventos de cita/pago y enviar notificacion despues del
---    commit. Usar cola/reintentos en backend; el SQL solo guarda historial.
--- 9. Al crear una atencion desde una cita, validar en backend que el
---    paciente de la cita sea el mismo paciente de la ficha/atencion.
--- 10. Doble rol requiere adaptar autenticacion/autorizacion/JWT en Java.
--- 11. Las atenciones cerradas y los datos clinicos deben protegerse en backend.
--- 12. MySQL 8.0.16+ para CHECK constraints.
