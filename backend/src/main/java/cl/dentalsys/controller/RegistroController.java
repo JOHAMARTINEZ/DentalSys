@@ -11,9 +11,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.Map;
 
-/**
- * Registro público de cuentas de paciente.
- */
 @RestController
 @RequestMapping("/api/auth")
 public class RegistroController {

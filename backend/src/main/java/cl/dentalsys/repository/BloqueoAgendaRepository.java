@@ -10,7 +10,6 @@ import java.util.List;
 
 public interface BloqueoAgendaRepository extends JpaRepository<BloqueoAgenda, Integer> {
 
-    // Bloqueos activos de un odontólogo en una sucursal que se cruzan con un periodo
     @Query("""
             SELECT b
             FROM BloqueoAgenda b
@@ -27,7 +26,6 @@ public interface BloqueoAgendaRepository extends JpaRepository<BloqueoAgenda, In
             @Param("hasta") LocalDateTime hasta
     );
 
-    // Bloqueos activos que terminan después de una fecha (vigentes o futuros)
     @Query("""
             SELECT b
             FROM BloqueoAgenda b

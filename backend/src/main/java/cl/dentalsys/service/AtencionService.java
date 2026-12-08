@@ -26,18 +26,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Atenciones clínicas (atencion, atencion_tratamiento, atencion_tratamiento_pieza).
- *
- * Reglas (notas del script v2):
- * - Una atención nace en BORRADOR y solo su odontólogo la edita.
- * - Al cerrarla (CERRADA) ya no se puede modificar ni eliminar.
- * - Si viene de una cita, el paciente de la cita debe ser el de la atención,
- *   la cita debe ser del mismo odontólogo y no puede tener otra atención.
- *   Al cerrar, la cita pasa a COMPLETADA (queda en historial_cita).
- * - La sucursal debe ser una donde atiende el odontólogo.
- * - Las piezas dentales son opcionales (código FDI 11-48 / 51-85).
- */
 @Service
 public class AtencionService {
 
@@ -58,10 +46,6 @@ public class AtencionService {
         this.fichaClinicaService = fichaClinicaService;
     }
 
-    /* =========================================================
-       CONSULTAS
-    ========================================================= */
-
     private static final String SELECT = """
             SELECT a.id_atencion, a.fecha_hora, a.estado, a.diagnostico, a.observaciones,
                    a.indicaciones, a.id_cita, c.fecha_hora AS fecha_cita,
@@ -76,7 +60,6 @@ public class AtencionService {
             LEFT JOIN cita c ON c.id_cita = a.id_cita
             """;
 
-    /** Atenciones de un paciente, de la más reciente a la más antigua. */
     @Transactional(readOnly = true)
     public List<AtencionResponse> listarPorPaciente(Integer idPaciente) {
         return consultar(SELECT + " WHERE f.id_paciente = ? ORDER BY a.fecha_hora DESC", idPaciente);
@@ -178,10 +161,6 @@ public class AtencionService {
                 idAtencion
         );
     }
-
-    /* =========================================================
-       CREAR / EDITAR (solo BORRADOR)
-    ========================================================= */
 
     @Transactional
     public AtencionResponse crear(AtencionRequest request, String username) {
@@ -308,10 +287,6 @@ public class AtencionService {
         return obtener(idAtencion);
     }
 
-    /* =========================================================
-       CERRAR / ELIMINAR
-    ========================================================= */
-
     @Transactional
     public AtencionResponse cerrar(Integer idAtencion, String username) {
 
@@ -327,7 +302,6 @@ public class AtencionService {
 
         jdbcTemplate.update("UPDATE atencion SET estado = 'CERRADA' WHERE id_atencion = ?", idAtencion);
 
-        // La cita asociada queda como completada (con su historial)
         if (atencion.idCita() != null) {
             String estadoCita = jdbcTemplate.queryForObject(
                     "SELECT estado FROM cita WHERE id_cita = ?", String.class, atencion.idCita());
@@ -347,7 +321,6 @@ public class AtencionService {
         return obtener(idAtencion);
     }
 
-    /** Descarta un borrador (las atenciones cerradas no se eliminan). */
     @Transactional
     public void eliminarBorrador(Integer idAtencion, String username) {
         validarBorradorPropio(idAtencion, username);
@@ -361,10 +334,6 @@ public class AtencionService {
         borrarTratamientos(idAtencion);
         jdbcTemplate.update("DELETE FROM atencion WHERE id_atencion = ?", idAtencion);
     }
-
-    /* =========================================================
-       VALIDACIONES Y AUXILIARES
-    ========================================================= */
 
     private Usuario validarBorradorPropio(Integer idAtencion, String username) {
         Usuario odontologo = odontologoActual(username);
@@ -381,7 +350,6 @@ public class AtencionService {
         return odontologo;
     }
 
-    /** Validación compartida con PresupuestoService. */
     public List<AtencionRequest.TratamientoAplicado> validarTratamientos(
             List<AtencionRequest.TratamientoAplicado> tratamientos) {
 
@@ -456,7 +424,6 @@ public class AtencionService {
                 continue;
             }
 
-            // Sin pieza no se inserta nada (nota 3 del script)
             for (AtencionRequest.PiezaDental p : t.piezas()) {
                 String sup = p.superficies() == null || p.superficies().isBlank()
                         ? null

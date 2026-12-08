@@ -9,10 +9,6 @@ import jakarta.persistence.Table;
 
 import java.time.LocalDateTime;
 
-/**
- * Periodo en que un odontólogo no atiende en una sucursal
- * (vacaciones, permisos, etc.). Tabla bloqueo_agenda.
- */
 @Entity
 @Table(name = "bloqueo_agenda")
 public class BloqueoAgenda {

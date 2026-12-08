@@ -11,9 +11,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Ficha clínica. Solo ODONTOLOGO (datos clínicos; ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/fichas")
 public class FichaClinicaController {

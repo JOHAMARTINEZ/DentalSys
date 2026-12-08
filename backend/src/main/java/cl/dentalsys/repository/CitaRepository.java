@@ -8,18 +8,8 @@ import org.springframework.data.repository.query.Param;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Las consultas para mostrar citas (con nombres de paciente, odontólogo, etc.)
- * están en CitaService con SQL directo. Aquí solo quedan las validaciones.
- */
 public interface CitaRepository extends JpaRepository<Cita, Integer> {
 
-    /**
-     * Cuenta las citas que ocupan horario (todas menos CANCELADA) del odontólogo
-     * y que se cruzan con [inicio, fin). Se devuelve un número (no boolean)
-     * porque los boolean se guardan como TINYINT en esta base. Se excluye la cita indicada
-     * (útil al reprogramar; usar 0 para no excluir ninguna).
-     */
     @Query("""
             SELECT COUNT(c)
             FROM Cita c
@@ -36,7 +26,6 @@ public interface CitaRepository extends JpaRepository<Cita, Integer> {
             @Param("excluir") Integer excluir
     );
 
-    /** Igual que la anterior, pero para el paciente (no puede tener dos citas a la vez). */
     @Query("""
             SELECT COUNT(c)
             FROM Cita c
@@ -53,7 +42,6 @@ public interface CitaRepository extends JpaRepository<Cita, Integer> {
             @Param("excluir") Integer excluir
     );
 
-    /** Citas del odontólogo (no canceladas) que se cruzan con un periodo. */
     @Query("""
             SELECT c
             FROM Cita c

@@ -29,10 +29,6 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Portal del paciente: resumen, atenciones, saldos, perfil, notificaciones
- * y registro de cuenta.
- */
 @Service
 public class PortalService {
 
@@ -68,10 +64,6 @@ public class PortalService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /* =========================================================
-       RESUMEN Y CONSULTAS
-    ========================================================= */
-
     @Transactional
     public PortalResumenResponse resumen(String username) {
 
@@ -106,10 +98,6 @@ public class PortalService {
         );
     }
 
-    /**
-     * Atenciones CERRADAS del paciente. Las observaciones clínicas internas
-     * no se envían al portal (el paciente ve diagnóstico, indicaciones y tratamientos).
-     */
     @Transactional(readOnly = true)
     public List<AtencionResponse> atencionesCerradas(String username) {
         Paciente paciente = pacienteDe(username);
@@ -128,10 +116,6 @@ public class PortalService {
     public List<PendientePagoResponse> pendientes(String username) {
         return pagoService.pendientes(pacienteDe(username).getIdPaciente());
     }
-
-    /* =========================================================
-       PERFIL
-    ========================================================= */
 
     @Transactional(readOnly = true)
     public PerfilResponse perfil(String username) {
@@ -178,7 +162,6 @@ public class PortalService {
         );
     }
 
-    /** Actualiza teléfono, correo y dirección (el correo también en su cuenta). */
     @Transactional
     public PerfilResponse actualizarPerfil(String username, PerfilRequest request) {
 
@@ -231,10 +214,6 @@ public class PortalService {
         usuarioRepository.save(usuario);
     }
 
-    /**
-     * Guarda las preferencias. Al habilitar un canal se registra la fecha del
-     * consentimiento (lo exigen los CHECK de preferencia_notificacion).
-     */
     @Transactional
     public PerfilResponse guardarNotificaciones(String username, NotificacionesRequest request) {
 
@@ -281,7 +260,6 @@ public class PortalService {
                     request.whatsappHabilitado() ? ahora : null
             );
         } else {
-            // Si el canal se habilita y no tenía consentimiento, se registra ahora
             jdbcTemplate.update(
                     "UPDATE preferencia_notificacion SET "
                             + "email_habilitado = ?, whatsapp_habilitado = ?, canal_preferido = ?, "
@@ -301,10 +279,6 @@ public class PortalService {
 
         return perfil(username);
     }
-
-    /* =========================================================
-       REGISTRO DE CUENTA (público)
-    ========================================================= */
 
     @Transactional
     public void registrar(RegistroRequest request) {
@@ -402,10 +376,6 @@ public class PortalService {
         paciente.setUsuario(guardado);
         pacienteRepository.save(paciente);
     }
-
-    /* =========================================================
-       AUXILIARES
-    ========================================================= */
 
     private Usuario usuarioDe(String username) {
         return usuarioRepository.findByUsername(username)

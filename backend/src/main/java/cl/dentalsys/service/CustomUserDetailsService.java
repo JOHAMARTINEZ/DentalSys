@@ -47,7 +47,6 @@ public class CustomUserDetailsService implements UserDetailsService {
                 .or(() ->
                     usuarioRepository.findByRut(identificador)
                 )
-                // RUT escrito con puntos o guion (ej: 12.345.678-5)
                 .or(() ->
                     usuarioRepository.findByRut(
                         RutValidator.normalizar(identificador)

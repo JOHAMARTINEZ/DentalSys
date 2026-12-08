@@ -13,41 +13,35 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.servlet.resource.NoResourceFoundException;
+import org.springframework.web.HttpRequestMethodNotSupportedException;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashMap;
 import java.util.Map;
 
-/**
- * Respuestas de error con el mismo formato para todo el backend:
- * { "timestamp", "status", "error", "message" }.
- * Así el frontend siempre recibe el mensaje en español que se quiere
- * mostrar (sin depender de la configuración server.error.*).
- */
 @RestControllerAdvice
 public class ManejadorErrores {
 
     private static final Logger log = LoggerFactory.getLogger(ManejadorErrores.class);
 
-    /** Errores de negocio lanzados en los services (mensajes en español). */
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<Map<String, Object>> estado(ResponseStatusException ex) {
         return respuesta(ex.getStatusCode(), ex.getReason());
     }
 
-    /** Validaciones @Valid de los DTO (ej: reserva pública). */
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<Map<String, Object>> validacion(MethodArgumentNotValidException ex) {
         return respuesta(HttpStatus.BAD_REQUEST, "Revisa los datos ingresados.");
     }
 
-    /** JSON mal formado o con tipos incorrectos (ej: una fecha inválida). */
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<Map<String, Object>> lectura(HttpMessageNotReadableException ex) {
         return respuesta(HttpStatus.BAD_REQUEST, "Los datos enviados no tienen el formato esperado.");
     }
 
-    /** Restricciones de la base de datos (únicos, llaves foráneas, CHECK). */
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<Map<String, Object>> integridad(DataIntegrityViolationException ex) {
         log.warn("Restricción de la base de datos: {}", ex.getMostSpecificCause().getMessage());
@@ -55,7 +49,6 @@ public class ManejadorErrores {
                 "La operación no cumple las reglas de la base de datos (datos repetidos o en uso).");
     }
 
-    /** Login con credenciales incorrectas o usuario desactivado. */
     @ExceptionHandler(AuthenticationException.class)
     public ResponseEntity<Map<String, Object>> autenticacion(AuthenticationException ex) {
         return respuesta(HttpStatus.UNAUTHORIZED, "Las credenciales ingresadas no son válidas.");
@@ -66,7 +59,21 @@ public class ManejadorErrores {
         return respuesta(HttpStatus.FORBIDDEN, "No tienes permiso para realizar esta acción.");
     }
 
-    /** Cualquier otro error: se registra completo en la consola del backend. */
+    @ExceptionHandler(NoResourceFoundException.class)
+    public ResponseEntity<Map<String, Object>> noEncontrado(NoResourceFoundException ex) {
+        return respuesta(HttpStatus.NOT_FOUND, "El recurso solicitado no existe.");
+    }
+
+    @ExceptionHandler(HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<Map<String, Object>> metodo(HttpRequestMethodNotSupportedException ex) {
+        return respuesta(HttpStatus.METHOD_NOT_ALLOWED, "Operación no permitida en esta ruta.");
+    }
+
+    @ExceptionHandler({MissingServletRequestParameterException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<Map<String, Object>> parametros(Exception ex) {
+        return respuesta(HttpStatus.BAD_REQUEST, "Faltan datos o tienen un formato incorrecto.");
+    }
+
     @ExceptionHandler(Exception.class)
     public ResponseEntity<Map<String, Object>> general(Exception ex) {
         log.error("Error no controlado", ex);

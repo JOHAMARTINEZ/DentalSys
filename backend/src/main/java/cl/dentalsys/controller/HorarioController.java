@@ -5,6 +5,7 @@ import cl.dentalsys.dto.BloqueoResponse;
 import cl.dentalsys.dto.HorarioRequest;
 import cl.dentalsys.dto.HorarioResponse;
 import cl.dentalsys.service.HorarioService;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
@@ -18,13 +19,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Horarios de atención y bloqueos de agenda.
- * Ver: todo el personal (el odontólogo solo los suyos).
- * Crear / editar / eliminar: ADMIN y RECEPCIONISTA (ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/horarios")
 public class HorarioController {
@@ -66,9 +63,10 @@ public class HorarioController {
     @GetMapping("/bloqueos")
     public ResponseEntity<List<BloqueoResponse>> listarBloqueos(
             @RequestParam(required = false) Integer idOdontologo,
+            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate desde,
             Authentication authentication) {
         return ResponseEntity.ok(
-                horarioService.listarBloqueos(idOdontologo, authentication.getName())
+                horarioService.listarBloqueos(idOdontologo, desde, authentication.getName())
         );
     }
 

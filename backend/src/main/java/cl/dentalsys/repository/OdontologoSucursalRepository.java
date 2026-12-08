@@ -14,6 +14,5 @@ public interface OdontologoSucursalRepository
             Integer idSucursal
     );
 
-    // Sucursales donde atiende un odontólogo
     List<OdontologoSucursal> findByIdUsuario(Integer idUsuario);
 }

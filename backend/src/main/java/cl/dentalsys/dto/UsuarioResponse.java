@@ -3,10 +3,6 @@ package cl.dentalsys.dto;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Usuario tal como se muestra en la página de Usuarios.
- * No incluye la contraseña.
- */
 public record UsuarioResponse(
         Integer idUsuario,
         String rut,

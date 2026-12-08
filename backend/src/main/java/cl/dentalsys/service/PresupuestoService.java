@@ -27,17 +27,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Presupuestos (presupuesto, presupuesto_tratamiento, presupuesto_tratamiento_pieza).
- *
- * Reglas:
- * - Los emite un ODONTOLOGO en una sucursal donde atiende.
- * - PENDIENTE -> ACEPTADO / RECHAZADO (recepción, administración o el paciente).
- * - PENDIENTE con fecha de vencimiento pasada -> VENCIDO (automático).
- * - PENDIENTE o ACEPTADO sin abonos -> ANULADO.
- * - Solo se edita mientras está PENDIENTE (y solo su odontólogo).
- * - El saldo se lee de la vista vw_saldo_presupuesto (no se guarda).
- */
 @Service
 public class PresupuestoService {
 
@@ -66,10 +55,6 @@ public class PresupuestoService {
         this.usuarioRepository = usuarioRepository;
         this.atencionService = atencionService;
     }
-
-    /* =========================================================
-       CONSULTAS
-    ========================================================= */
 
     @Transactional
     public List<PresupuestoResponse> listar(Integer idPaciente, String estado) {
@@ -101,7 +86,6 @@ public class PresupuestoService {
         return lista.get(0);
     }
 
-    /** Presupuestos del paciente con sesión (portal). Los anulados no se muestran. */
     @Transactional
     public List<PresupuestoResponse> misPresupuestos(String username) {
         marcarVencidos();
@@ -187,10 +171,6 @@ public class PresupuestoService {
                 idPresupuesto
         );
     }
-
-    /* =========================================================
-       CREAR / EDITAR
-    ========================================================= */
 
     @Transactional
     public PresupuestoResponse crear(PresupuestoRequest request, String username) {
@@ -282,11 +262,6 @@ public class PresupuestoService {
         return obtener(idPresupuesto);
     }
 
-    /* =========================================================
-       ESTADOS
-    ========================================================= */
-
-    /** Cambio de estado desde la gestión (recepción, administración u odontólogo). */
     @Transactional
     public PresupuestoResponse cambiarEstado(Integer idPresupuesto, String estado, String username) {
 
@@ -329,7 +304,6 @@ public class PresupuestoService {
         return obtener(idPresupuesto);
     }
 
-    /** El paciente acepta o rechaza su presupuesto desde el portal. */
     @Transactional
     public PresupuestoResponse responderComoPaciente(Integer idPresupuesto, String estado, String username) {
 
@@ -359,11 +333,6 @@ public class PresupuestoService {
                 "UPDATE presupuesto SET estado = ? WHERE id_presupuesto = ?", nuevo, actual.idPresupuesto());
     }
 
-    /* =========================================================
-       AUXILIARES
-    ========================================================= */
-
-    /** PENDIENTE con fecha de vencimiento pasada pasa a VENCIDO. */
     private void marcarVencidos() {
         jdbcTemplate.update(
                 "UPDATE presupuesto SET estado = 'VENCIDO' "

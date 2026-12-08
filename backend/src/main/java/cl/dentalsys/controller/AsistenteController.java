@@ -13,9 +13,6 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/**
- * Asistente de IA para el personal (ADMIN, RECEPCIONISTA, ODONTOLOGO; ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/asistente")
 public class AsistenteController {
@@ -26,7 +23,6 @@ public class AsistenteController {
         this.asistenteService = asistenteService;
     }
 
-    /** Indica si el asistente está configurado (sin exponer la clave). */
     @GetMapping("/estado")
     public ResponseEntity<AsistenteEstadoResponse> estado() {
         return ResponseEntity.ok(asistenteService.estado());

@@ -3,6 +3,7 @@ package cl.dentalsys.service;
 import cl.dentalsys.dto.CambioEstadoCitaRequest;
 import cl.dentalsys.dto.CitaRequest;
 import cl.dentalsys.dto.CitaResponse;
+import cl.dentalsys.dto.DiaDisponibleResponse;
 import cl.dentalsys.dto.DisponibilidadResponse;
 import cl.dentalsys.dto.HistorialCitaResponse;
 import cl.dentalsys.dto.ReprogramarCitaRequest;
@@ -44,24 +45,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.stream.Collectors;
 
-/**
- * Agenda de citas.
- *
- * Reglas (incluye las "NOTAS IMPORTANTES PARA BACKEND" del script v2):
- * - Las citas comienzan a las :00 o :30 y duran lo que indica el tipo de
- *   atención (motivo_cita.duracion_minutos); sin tipo, 30 minutos.
- * - Deben quedar dentro del horario de atención del odontólogo en esa
- *   sucursal (horario_atencion) y fuera de sus bloqueos (bloqueo_agenda).
- * - No se permiten cruces de horario: ni el odontólogo ni el paciente
- *   pueden tener dos citas no canceladas que se superpongan.
- *   Para evitar reservas simultáneas, se bloquea la fila del odontólogo
- *   (SELECT ... FOR UPDATE) mientras se valida y se guarda.
- * - Cada creación y cambio de estado queda en historial_cita.
- * - Estados: RESERVADA -> CONFIRMADA -> COMPLETADA / NO_ASISTIO;
- *   RESERVADA o CONFIRMADA -> CANCELADA. COMPLETADA, CANCELADA y NO_ASISTIO
- *   son finales.
- */
 @Service
 public class CitaService {
 
@@ -169,15 +154,6 @@ public class CitaService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /* =========================================================
-       CONSULTAS (gestión)
-    ========================================================= */
-
-    /**
-     * Lista citas con filtros opcionales. Un ODONTOLOGO solo ve las suyas.
-     * Sin fechas y con idPaciente: todas las del paciente, de la más reciente
-     * a la más antigua.
-     */
     @Transactional(readOnly = true)
     public List<CitaResponse> listar(
             LocalDate desde,
@@ -252,7 +228,6 @@ public class CitaService {
     @Transactional(readOnly = true)
     public List<HistorialCitaResponse> historial(Integer idCita, String username) {
 
-        // Valida que exista y que el usuario pueda verla
         obtener(idCita, username);
 
         return jdbcTemplate.query(
@@ -285,10 +260,6 @@ public class CitaService {
         );
     }
 
-    /* =========================================================
-       CONSULTAS (portal del paciente)
-    ========================================================= */
-
     @Transactional(readOnly = true)
     public List<CitaResponse> misCitas(String username) {
         Paciente paciente = pacienteDeUsuario(username);
@@ -300,14 +271,6 @@ public class CitaService {
         );
     }
 
-    /* =========================================================
-       DISPONIBILIDAD
-    ========================================================= */
-
-    /**
-     * Horas de inicio posibles de un día (cada 30 minutos dentro del horario
-     * del odontólogo en esa sucursal) y si cada una está libre.
-     */
     @Transactional(readOnly = true)
     public DisponibilidadResponse disponibilidad(
             Integer idOdontologo,
@@ -377,11 +340,57 @@ public class CitaService {
         return new DisponibilidadResponse(fecha, duracion, true, bloques);
     }
 
-    /* =========================================================
-       CREAR CITAS
-    ========================================================= */
+    @Transactional(readOnly = true)
+    public List<DiaDisponibleResponse> proximosDias(
+            Integer idOdontologo,
+            Integer idSucursal,
+            Integer idMotivo,
+            Integer dias,
+            Integer maximo) {
 
-    /** Cita creada desde la agenda por recepción o administración. */
+        if (idOdontologo == null || idSucursal == null) {
+            throw error(HttpStatus.BAD_REQUEST, "Indica odontólogo y sucursal.");
+        }
+
+        int horizonte = dias == null ? 30 : Math.max(1, Math.min(dias, 60));
+        int limite = maximo == null ? 6 : Math.max(1, Math.min(maximo, 14));
+
+        Set<Integer> diasConHorario = horarioRepository
+                .findByIdOdontologoOrderByDiaSemanaAscHoraInicioAsc(idOdontologo)
+                .stream()
+                .filter(h -> Boolean.TRUE.equals(h.getEstado()) && h.getIdSucursal().equals(idSucursal))
+                .map(HorarioAtencion::getDiaSemana)
+                .collect(Collectors.toSet());
+
+        List<DiaDisponibleResponse> resultado = new ArrayList<>();
+
+        if (diasConHorario.isEmpty()) {
+            return resultado;
+        }
+
+        LocalDate hoy = LocalDate.now();
+
+        for (int i = 0; i < horizonte && resultado.size() < limite; i++) {
+            LocalDate dia = hoy.plusDays(i);
+
+            if (!diasConHorario.contains(dia.getDayOfWeek().getValue())) {
+                continue;
+            }
+
+            List<DisponibilidadResponse.Bloque> libres = disponibilidad(idOdontologo, idSucursal, dia, idMotivo)
+                    .bloques()
+                    .stream()
+                    .filter(DisponibilidadResponse.Bloque::disponible)
+                    .toList();
+
+            if (!libres.isEmpty()) {
+                resultado.add(new DiaDisponibleResponse(dia, libres.size(), libres.get(0).hora()));
+            }
+        }
+
+        return resultado;
+    }
+
     @Transactional
     public CitaResponse crearDesdeGestion(CitaRequest request, String username) {
 
@@ -410,7 +419,6 @@ public class CitaService {
         return buscarResponse(cita.getIdCita());
     }
 
-    /** Reserva hecha por un paciente con sesión iniciada (portal). */
     @Transactional
     public CitaResponse reservarComoPaciente(
             String username,
@@ -437,11 +445,6 @@ public class CitaService {
         return buscarResponse(cita.getIdCita());
     }
 
-    /**
-     * Reserva sin cuenta: se busca el paciente por RUT y, si no existe,
-     * se crea con los datos ingresados. Si ya existe, se usan sus datos
-     * registrados (no se sobrescriben).
-     */
     @Transactional
     public CitaResponse reservarPublicamente(ReservaPublicaRequest request) {
 
@@ -488,10 +491,6 @@ public class CitaService {
         return buscarResponse(cita.getIdCita());
     }
 
-    /* =========================================================
-       CAMBIOS DE ESTADO
-    ========================================================= */
-
     @Transactional
     public CitaResponse cambiarEstado(
             Integer idCita,
@@ -533,7 +532,6 @@ public class CitaService {
         return buscarResponse(idCita);
     }
 
-    /** El paciente cancela una de sus citas futuras desde el portal. */
     @Transactional
     public CitaResponse cancelarComoPaciente(
             Integer idCita,
@@ -573,7 +571,6 @@ public class CitaService {
         return buscarResponse(idCita);
     }
 
-    /** Cambia fecha/hora (y opcionalmente odontólogo o sucursal). Vuelve a RESERVADA. */
     @Transactional
     public CitaResponse reprogramar(
             Integer idCita,
@@ -636,10 +633,6 @@ public class CitaService {
         return buscarResponse(idCita);
     }
 
-    /* =========================================================
-       REGISTRO Y VALIDACIONES
-    ========================================================= */
-
     private Cita registrar(
             Paciente paciente,
             Integer idOdontologo,
@@ -666,7 +659,6 @@ public class CitaService {
                     "El comentario no puede superar 255 caracteres.");
         }
 
-        // Evita que dos reservas simultáneas tomen la misma hora
         bloquearOdontologo(idOdontologo);
 
         Odontologo odontologo = validarOdontologo(idOdontologo);
@@ -703,10 +695,6 @@ public class CitaService {
         return guardada;
     }
 
-    /**
-     * Comprueba que la hora sea futura, en :00 o :30, dentro del horario de
-     * atención, fuera de bloqueos y sin cruce con otras citas del odontólogo.
-     */
     private void validarHorario(
             Integer idOdontologo,
             Integer idSucursal,
@@ -871,7 +859,6 @@ public class CitaService {
         }
     }
 
-    /** Bloquea la fila del odontólogo hasta terminar la transacción. */
     private void bloquearOdontologo(Integer idOdontologo) {
         jdbcTemplate.queryForList(
                 "SELECT id_usuario FROM odontologo WHERE id_usuario = ? FOR UPDATE",
@@ -903,14 +890,6 @@ public class CitaService {
         );
     }
 
-    /* =========================================================
-       UTILIDADES
-    ========================================================= */
-
-    /**
-     * Busca el tipo de atención elegido. Si no se eligió ninguno, devuelve null
-     * (es opcional). Si se eligió uno, debe existir y estar activo.
-     */
     private MotivoCita buscarMotivoActivo(Integer idMotivo) {
 
         if (idMotivo == null) {
@@ -938,7 +917,6 @@ public class CitaService {
         return motivo.getDuracionMinutos();
     }
 
-    /** 09:10 -> 09:30; 09:00 -> 09:00 (las citas parten en :00 o :30). */
     private static LocalTime redondearArriba(LocalTime hora) {
         LocalTime base = hora.withSecond(0).withNano(0);
         int resto = base.getMinute() % INTERVALO_MINUTOS;

@@ -18,10 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Presupuestos. Gestión: personal (crear/editar solo odontólogo).
- * Portal: /mis-presupuestos (PACIENTE). Ver SecurityConfig.
- */
 @RestController
 @RequestMapping("/api/presupuestos")
 public class PresupuestoController {
@@ -68,8 +64,6 @@ public class PresupuestoController {
         return ResponseEntity.ok(presupuestoService.cambiarEstado(
                 id, request == null ? null : request.estado(), authentication.getName()));
     }
-
-    /* ===== Portal del paciente ===== */
 
     @GetMapping("/mis-presupuestos")
     public ResponseEntity<List<PresupuestoResponse>> misPresupuestos(Authentication authentication) {

@@ -17,9 +17,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Gestión de usuarios. Solo ADMIN (ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/usuarios")
 public class UsuarioController {

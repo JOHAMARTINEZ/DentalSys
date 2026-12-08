@@ -21,10 +21,6 @@ import org.springframework.web.bind.annotation.RestController;
 import java.time.LocalDate;
 import java.util.List;
 
-/**
- * Pagos y comprobantes. Gestión: ADMIN y RECEPCIONISTA.
- * Portal: /mis-pagos (PACIENTE). Ver SecurityConfig.
- */
 @RestController
 @RequestMapping("/api/pagos")
 public class PagoController {
@@ -71,8 +67,6 @@ public class PagoController {
         return ResponseEntity.ok(pagoService.anular(
                 id, request == null ? null : request.motivo(), authentication.getName()));
     }
-
-    /* ===== Portal del paciente ===== */
 
     @GetMapping("/mis-pagos")
     public ResponseEntity<List<PagoResponse>> misPagos(Authentication authentication) {

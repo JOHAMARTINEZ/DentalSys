@@ -11,7 +11,6 @@ public interface HorarioAtencionRepository extends JpaRepository<HorarioAtencion
 
     List<HorarioAtencion> findAllByOrderByIdOdontologoAscDiaSemanaAscHoraInicioAsc();
 
-    // Horarios activos de un día para un odontólogo (en todas sus sucursales)
     List<HorarioAtencion> findByIdOdontologoAndDiaSemanaAndEstadoTrue(
             Integer idOdontologo,
             Integer diaSemana

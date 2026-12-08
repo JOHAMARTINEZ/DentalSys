@@ -22,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.sql.Timestamp;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.LocalTime;
 import java.util.ArrayList;
@@ -29,14 +30,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Horarios de atención (horario_atencion) y bloqueos de agenda (bloqueo_agenda).
- * - Los horarios van en tramos de 30 minutos (ej: 09:00 a 13:30).
- * - Un odontólogo no puede tener dos horarios que se crucen el mismo día,
- *   aunque sean en sucursales distintas.
- * - Un bloqueo no borra citas: informa cuántas quedan dentro para que
- *   recepción las reprograme o cancele.
- */
 @Service
 public class HorarioService {
 
@@ -65,10 +58,6 @@ public class HorarioService {
         this.usuarioRepository = usuarioRepository;
         this.jdbcTemplate = jdbcTemplate;
     }
-
-    /* =========================================================
-       HORARIOS
-    ========================================================= */
 
     @Transactional(readOnly = true)
     public List<HorarioResponse> listarHorarios(Integer idOdontologo, String username) {
@@ -113,7 +102,6 @@ public class HorarioService {
         return aResponse(horario);
     }
 
-    /** Elimina un tramo de horario. Las citas ya agendadas se mantienen. */
     @Transactional
     public void eliminarHorario(Integer idHorario) {
         HorarioAtencion horario = horarioRepository.findById(idHorario)
@@ -189,24 +177,19 @@ public class HorarioService {
         );
     }
 
-    /* =========================================================
-       BLOQUEOS
-    ========================================================= */
-
-    /** Bloqueos activos vigentes o futuros. */
     @Transactional(readOnly = true)
-    public List<BloqueoResponse> listarBloqueos(Integer idOdontologo, String username) {
+    public List<BloqueoResponse> listarBloqueos(Integer idOdontologo, LocalDate desde, String username) {
 
         Integer filtro = filtroOdontologo(idOdontologo, username);
+        LocalDateTime limite = desde != null ? desde.atStartOfDay() : LocalDateTime.now();
 
-        return bloqueoRepository.buscarVigentes(LocalDateTime.now())
+        return bloqueoRepository.buscarVigentes(limite)
                 .stream()
                 .filter(b -> filtro == null || b.getIdOdontologo().equals(filtro))
                 .map(this::aResponse)
                 .toList();
     }
 
-    /** Crea el bloqueo en una sucursal o, si no se indica, en todas las del odontólogo. */
     @Transactional
     public List<BloqueoResponse> crearBloqueo(BloqueoRequest request) {
 
@@ -275,7 +258,6 @@ public class HorarioService {
         return creados;
     }
 
-    /** Anula un bloqueo (queda guardado como inactivo). */
     @Transactional
     public void anularBloqueo(Integer idBloqueo) {
         BloqueoAgenda bloqueo = bloqueoRepository.findById(idBloqueo)
@@ -310,11 +292,6 @@ public class HorarioService {
         );
     }
 
-    /* =========================================================
-       UTILIDADES
-    ========================================================= */
-
-    /** Un ODONTOLOGO solo ve sus propios horarios y bloqueos. */
     private Integer filtroOdontologo(Integer idOdontologo, String username) {
         Usuario usuario = usuarioRepository.findByUsername(username)
                 .orElseThrow(() -> error(HttpStatus.UNAUTHORIZED, "Usuario no encontrado."));

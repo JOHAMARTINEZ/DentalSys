@@ -20,15 +20,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/**
- * Arma el "contexto" que recibe el asistente de IA: un resumen en texto
- * de la información ADMINISTRATIVA de la clínica, según el rol de quien pregunta.
- *
- * Privacidad (Ley 19.628 / datos sensibles de salud):
- * - NO se envían nombres, RUT, teléfonos ni correos de pacientes.
- * - NO se envían datos clínicos (diagnósticos, alergias, observaciones, odontograma).
- * - Solo se envían conteos, montos agregados, horarios, catálogo y datos del personal.
- */
 @Service
 public class AsistenteContextoService {
 
@@ -65,7 +56,6 @@ public class AsistenteContextoService {
 
         StringBuilder sb = new StringBuilder();
 
-        // ---------- Fecha y usuario ----------
         sb.append("FECHA Y HORA ACTUAL: ")
                 .append(hoy.getDayOfWeek().getDisplayName(TextStyle.FULL, CHILE))
                 .append(' ').append(ahora.format(FECHA_HORA)).append(" (hora de Chile)\n");
@@ -73,7 +63,6 @@ public class AsistenteContextoService {
                 .append(usuario.getNombres()).append(' ').append(usuario.getApellidos())
                 .append(" — rol ").append(nombreRol(rol)).append("\n\n");
 
-        // ---------- Sucursales ----------
         sb.append("SUCURSALES ACTIVAS:\n");
         jdbc.query(
                 "SELECT nombre, direccion, telefono FROM sucursal WHERE estado = 1 ORDER BY nombre",
@@ -87,7 +76,6 @@ public class AsistenteContextoService {
                     sb.append('\n');
                 });
 
-        // ---------- Motivos de cita ----------
         sb.append("\nTIPOS DE CITA (motivo y duración):\n");
         jdbc.query(
                 "SELECT nombre, duracion_minutos FROM motivo_cita WHERE estado = 1 ORDER BY nombre",
@@ -96,7 +84,6 @@ public class AsistenteContextoService {
                             .append(" (").append(rs.getInt("duracion_minutos")).append(" min)\n");
                 });
 
-        // ---------- Catálogo de tratamientos ----------
         sb.append("\nCATÁLOGO DE TRATAMIENTOS ACTIVOS (valor de referencia; el valor final lo define el presupuesto del odontólogo):\n");
         jdbc.query(
                 "SELECT nombre, costo_base FROM tratamiento WHERE estado = 1 ORDER BY nombre LIMIT 80",
@@ -105,7 +92,6 @@ public class AsistenteContextoService {
                             .append(": ").append(pesos(rs.getBigDecimal("costo_base"))).append('\n');
                 });
 
-        // ---------- Odontólogos y horarios ----------
         Map<Integer, String> odontologos = new LinkedHashMap<>();
         jdbc.query(
                 "SELECT u.id_usuario, CONCAT(u.nombres, ' ', u.apellidos) AS nombre, o.especialidad "
@@ -147,7 +133,6 @@ public class AsistenteContextoService {
             sb.append('\n');
         });
 
-        // ---------- Bloqueos próximos ----------
         sb.append("\nBLOQUEOS DE AGENDA (próximos 14 días):\n");
         List<String> bloqueos = jdbc.query(
                 "SELECT CONCAT(u.nombres, ' ', u.apellidos) AS odontologo, b.fecha_hora_inicio, "
@@ -168,7 +153,6 @@ public class AsistenteContextoService {
                         tsAhora, Timestamp.valueOf(ahora.plusDays(14))));
         agregarLista(sb, bloqueos, "sin bloqueos programados");
 
-        // ---------- Citas de hoy (sin datos del paciente) ----------
         String filtroCita = esOdontologo ? " AND c.id_odontologo = ?" : "";
 
         sb.append(esOdontologo ? "\nTUS CITAS DE HOY" : "\nCITAS DE HOY")
@@ -193,7 +177,6 @@ public class AsistenteContextoService {
                 parametros(esOdontologo, idUsuario, inicioHoy, finHoy));
         agregarLista(sb, citasHoy, "no hay citas hoy");
 
-        // ---------- Indicadores de agenda ----------
         Timestamp en7Dias = Timestamp.valueOf(hoy.plusDays(8).atStartOfDay());
         Timestamp hace30Dias = Timestamp.valueOf(hoy.minusDays(30).atStartOfDay());
 
@@ -225,7 +208,6 @@ public class AsistenteContextoService {
                         parametros(esOdontologo, idUsuario, hace30Dias, finHoy)))
                 .append('\n');
 
-        // ---------- Odontólogo: pendientes propios ----------
         if (esOdontologo) {
             sb.append("\nTUS PENDIENTES CLÍNICO-ADMINISTRATIVOS:\n");
             sb.append("- Atenciones en BORRADOR sin cerrar: ")
@@ -237,7 +219,6 @@ public class AsistenteContextoService {
                     idUsuario);
         }
 
-        // ---------- Recepción y administración: caja y presupuestos ----------
         if (veCaja) {
             sb.append("\nCAJA DE HOY (pagos vigentes):\n");
             List<String> caja = jdbc.query(
@@ -279,7 +260,6 @@ public class AsistenteContextoService {
                     });
         }
 
-        // ---------- Pacientes (solo conteos) ----------
         sb.append("\nPACIENTES (solo totales):\n");
         sb.append("- Pacientes activos: ")
                 .append(contar("SELECT COUNT(*) FROM paciente WHERE estado = 1")).append('\n');
@@ -287,7 +267,6 @@ public class AsistenteContextoService {
                 .append(contar("SELECT COUNT(*) FROM paciente WHERE estado = 1 AND id_usuario IS NOT NULL"))
                 .append('\n');
 
-        // ---------- Administración: personal ----------
         if (esAdmin) {
             sb.append("\nPERSONAL:\n");
             agregarConteoPorEstado(sb, "- Usuarios activos por rol: ",
@@ -298,8 +277,6 @@ public class AsistenteContextoService {
 
         return sb.toString();
     }
-
-    /* ---------- Utilidades ---------- */
 
     private long contar(String sql, Object... parametros) {
         Long total = jdbc.queryForObject(sql, Long.class, parametros);
@@ -321,7 +298,6 @@ public class AsistenteContextoService {
         }
     }
 
-    /** Agrega el id del odontólogo al final cuando corresponde (filtro "id_odontologo = ?"). */
     private static Object[] parametros(boolean esOdontologo, Integer idUsuario, Object... base) {
         List<Object> lista = new ArrayList<>(List.of(base));
         if (esOdontologo) {

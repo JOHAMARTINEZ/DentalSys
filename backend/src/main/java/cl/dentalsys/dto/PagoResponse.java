@@ -3,10 +3,6 @@ package cl.dentalsys.dto;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-/**
- * Pago con su comprobante. concepto: texto descriptivo
- * (ej: "Presupuesto N° 3" o "Atención del 23-11-2026").
- */
 public record PagoResponse(
         Integer idPago,
         LocalDateTime fechaHora,

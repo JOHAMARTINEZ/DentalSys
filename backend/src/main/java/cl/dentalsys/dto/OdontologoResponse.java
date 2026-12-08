@@ -2,10 +2,6 @@ package cl.dentalsys.dto;
 
 import java.util.List;
 
-/**
- * Odontólogo activo, para listas de selección (público).
- * sucursales: ids de las sucursales donde atiende.
- */
 public class OdontologoResponse {
 
     private final Integer idUsuario;

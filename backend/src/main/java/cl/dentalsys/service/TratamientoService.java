@@ -17,10 +17,6 @@ import java.sql.PreparedStatement;
 import java.sql.Statement;
 import java.util.List;
 
-/**
- * Catálogo de tratamientos (tabla tratamiento), con SQL directo.
- * No se eliminan: se desactivan para conservar atenciones y presupuestos.
- */
 @Service
 public class TratamientoService {
 

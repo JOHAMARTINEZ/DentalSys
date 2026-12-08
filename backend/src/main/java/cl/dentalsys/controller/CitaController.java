@@ -3,6 +3,7 @@ package cl.dentalsys.controller;
 import cl.dentalsys.dto.CambioEstadoCitaRequest;
 import cl.dentalsys.dto.CitaRequest;
 import cl.dentalsys.dto.CitaResponse;
+import cl.dentalsys.dto.DiaDisponibleResponse;
 import cl.dentalsys.dto.DisponibilidadResponse;
 import cl.dentalsys.dto.HistorialCitaResponse;
 import cl.dentalsys.dto.ReprogramarCitaRequest;
@@ -27,12 +28,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 
-/**
- * Citas. Permisos (ver SecurityConfig):
- * - Público: disponibilidad y reserva-publica.
- * - PACIENTE: mis-citas, reservar y cancelar sus citas.
- * - Personal (ADMIN, RECEPCIONISTA, ODONTOLOGO): el resto.
- */
 @RestController
 @RequestMapping("/api/citas")
 public class CitaController {
@@ -42,8 +37,6 @@ public class CitaController {
     public CitaController(CitaService citaService) {
         this.citaService = citaService;
     }
-
-    /* ===== Gestión ===== */
 
     @GetMapping
     public ResponseEntity<List<CitaResponse>> listar(
@@ -103,8 +96,6 @@ public class CitaController {
         );
     }
 
-    /* ===== Público ===== */
-
     @GetMapping("/disponibilidad")
     public ResponseEntity<DisponibilidadResponse> disponibilidad(
             @RequestParam Integer idOdontologo,
@@ -117,15 +108,25 @@ public class CitaController {
         );
     }
 
-    // @Valid activa las validaciones de ReservaPublicaRequest
+    @GetMapping("/proximos-dias")
+    public ResponseEntity<List<DiaDisponibleResponse>> proximosDias(
+            @RequestParam Integer idOdontologo,
+            @RequestParam Integer idSucursal,
+            @RequestParam(required = false) Integer idMotivo,
+            @RequestParam(required = false) Integer dias,
+            @RequestParam(required = false) Integer maximo) {
+
+        return ResponseEntity.ok(
+                citaService.proximosDias(idOdontologo, idSucursal, idMotivo, dias, maximo)
+        );
+    }
+
     @PostMapping("/reserva-publica")
     public ResponseEntity<CitaResponse> reservarPublicamente(
             @Valid @RequestBody ReservaPublicaRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(citaService.reservarPublicamente(request));
     }
-
-    /* ===== Portal del paciente ===== */
 
     @GetMapping("/mis-citas")
     public ResponseEntity<List<CitaResponse>> misCitas(Authentication authentication) {

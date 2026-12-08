@@ -14,8 +14,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalDateTime;
 
-
-
 @Entity
 @Table(name = "usuario")
 public class Usuario {
@@ -43,7 +41,6 @@ public class Usuario {
     @Column(name = "username", nullable = false, unique = true, length = 50)
     private String username;
 
-    // Nunca se envía al frontend
     @JsonIgnore
     @Column(name = "password_hash", nullable = false, length = 255)
     private String passwordHash;
@@ -56,7 +53,6 @@ public class Usuario {
     @Column(name = "estado", nullable = false)
     private Integer estado = 1;
 
-    // La fecha la pone la base de datos (DEFAULT CURRENT_TIMESTAMP)
     @Column(name = "fecha_creacion", insertable = false, updatable = false)
     private LocalDateTime fechaCreacion;
 

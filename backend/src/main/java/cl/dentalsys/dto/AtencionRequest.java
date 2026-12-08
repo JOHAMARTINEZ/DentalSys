@@ -3,11 +3,6 @@ package cl.dentalsys.dto;
 import java.math.BigDecimal;
 import java.util.List;
 
-/**
- * Atención clínica (borrador). Si viene idCita, el paciente y la sucursal
- * se toman de la cita; si no, se exige idPaciente e idSucursal.
- * Las piezas dentales son opcionales (código FDI, ej: "11", "36", "55").
- */
 public record AtencionRequest(
         Integer idCita,
         Integer idPaciente,

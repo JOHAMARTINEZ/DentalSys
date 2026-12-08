@@ -11,10 +11,6 @@ import org.hibernate.type.SqlTypes;
 
 import java.time.LocalTime;
 
-/**
- * Horario semanal en que un odontólogo atiende en una sucursal
- * (tabla horario_atencion). dia_semana: 1 = lunes ... 7 = domingo.
- */
 @Entity
 @Table(name = "horario_atencion")
 public class HorarioAtencion {

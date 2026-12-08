@@ -8,10 +8,6 @@ import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/**
- * Tipo de atención que el paciente elige al reservar una cita
- * (tabla motivo_cita de dentalsys_v2).
- */
 @Entity
 @Table(name = "motivo_cita")
 @JsonIgnoreProperties({"hibernateLazyInitializer", "handler"})

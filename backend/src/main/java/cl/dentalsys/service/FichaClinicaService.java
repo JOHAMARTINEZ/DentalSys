@@ -14,11 +14,6 @@ import java.time.LocalDate;
 import java.time.Period;
 import java.util.List;
 
-/**
- * Ficha clínica (tabla ficha_clinica): una por paciente.
- * Se crea automáticamente al guardarla por primera vez o al registrar
- * la primera atención del paciente.
- */
 @Service
 public class FichaClinicaService {
 
@@ -95,7 +90,6 @@ public class FichaClinicaService {
         return obtener(idPaciente);
     }
 
-    /** Devuelve el id de la ficha del paciente; si no existe, la crea con fecha de hoy. */
     @Transactional
     public Integer asegurarFicha(Integer idPaciente) {
 

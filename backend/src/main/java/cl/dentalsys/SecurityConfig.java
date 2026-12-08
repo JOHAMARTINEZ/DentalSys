@@ -23,11 +23,28 @@ import java.util.List;
 @Configuration
 public class SecurityConfig {
 
-    // Roles de gestión (personal de la clínica)
     private static final String[] ROLES_GESTION = {
             "ADMIN",
             "RECEPCIONISTA",
             "ODONTOLOGO"
+    };
+
+    private static final String[] RUTAS_PUBLICAS = {
+            "/api/health",
+            "/api/auth/login",
+            "/api/auth/registro",
+            "/api/clinica",
+            "/api/odontologos",
+            "/api/sucursales",
+            "/api/motivos-cita",
+            "/api/citas/disponibilidad",
+            "/api/citas/proximos-dias",
+            "/api/citas/reserva-publica",
+            "/v3/api-docs",
+            "/v3/api-docs/**",
+            "/swagger-ui.html",
+            "/swagger-ui/**",
+            "/error"
     };
 
     @Bean
@@ -48,8 +65,8 @@ public class SecurityConfig {
 
         configuration.setAllowedOrigins(List.of(
                 "http://localhost:5173",
-                "http://localhost:5175",
-                "http://localhost:5174"
+                "http://localhost:5174",
+                "http://localhost:5175"
         ));
 
         configuration.setAllowedMethods(List.of(
@@ -97,8 +114,6 @@ public class SecurityConfig {
                         )
                 )
 
-                // Sin sesión (o token vencido) -> 401.
-                // Con sesión pero sin el rol necesario -> 403.
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(
                                 new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)
@@ -107,25 +122,13 @@ public class SecurityConfig {
 
                 .authorizeHttpRequests(auth -> auth
 
-                        // ===== Público (sin sesión) =====
-                        .requestMatchers(
-                                "/api/health",
-                                "/api/auth/login",
-                                "/api/auth/registro",
-                                "/api/odontologos",
-                                "/api/sucursales",
-                                "/api/motivos-cita",
-                                "/api/citas/disponibilidad",
-                                "/api/citas/reserva-publica",
-                                "/error"
-                        ).permitAll()
+                        .requestMatchers(RUTAS_PUBLICAS).permitAll()
 
                         .requestMatchers(
                                 HttpMethod.OPTIONS,
                                 "/**"
                         ).permitAll()
 
-                        // ===== Portal del paciente =====
                         .requestMatchers(
                                 "/api/citas/mis-citas",
                                 "/api/citas/mis-citas/**",
@@ -137,38 +140,33 @@ public class SecurityConfig {
                                 "/api/portal/**"
                         ).hasRole("PACIENTE")
 
-                        // ===== Pagos y comprobantes: recepción y administración =====
                         .requestMatchers(
                                 "/api/pagos",
                                 "/api/pagos/**"
                         ).hasAnyRole("ADMIN", "RECEPCIONISTA")
 
-                        // ===== Presupuestos: solo el odontólogo los crea o edita =====
                         .requestMatchers(HttpMethod.POST, "/api/presupuestos")
                         .hasRole("ODONTOLOGO")
                         .requestMatchers(HttpMethod.PUT, "/api/presupuestos/{id}")
                         .hasRole("ODONTOLOGO")
 
-                        // ===== Administración =====
                         .requestMatchers(
                                 "/api/usuarios",
-                                "/api/usuarios/**"
+                                "/api/usuarios/**",
+                                "/api/dashboard/estadisticas"
                         ).hasRole("ADMIN")
 
-                        // ===== Datos clínicos: solo odontólogo =====
                         .requestMatchers(
                                 "/api/fichas/**",
                                 "/api/atenciones",
                                 "/api/atenciones/**"
                         ).hasRole("ODONTOLOGO")
 
-                        // ===== Catálogo de tratamientos: editan ADMIN y ODONTOLOGO =====
                         .requestMatchers(HttpMethod.POST, "/api/tratamientos")
                         .hasAnyRole("ADMIN", "ODONTOLOGO")
                         .requestMatchers(HttpMethod.PUT, "/api/tratamientos/**")
                         .hasAnyRole("ADMIN", "ODONTOLOGO")
 
-                        // ===== Solo recepción y administración modifican =====
                         .requestMatchers(
                                 HttpMethod.POST,
                                 "/api/pacientes",
@@ -190,7 +188,6 @@ public class SecurityConfig {
                                 "/api/horarios/**"
                         ).hasAnyRole("ADMIN", "RECEPCIONISTA")
 
-                        // ===== Gestión de la clínica (lectura y estados) =====
                         .requestMatchers(
                                 "/api/dashboard/**",
                                 "/api/asistente/**",
@@ -206,7 +203,6 @@ public class SecurityConfig {
                                 "/api/presupuestos/**"
                         ).hasAnyRole(ROLES_GESTION)
 
-                        // Cualquier otro endpoint: solo con sesión
                         .anyRequest().authenticated()
                 );
 

@@ -16,10 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Pacientes. Ver: todo el personal. Registrar/editar/activar:
- * ADMIN y RECEPCIONISTA (ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/pacientes")
 public class PacienteController {

@@ -45,10 +45,9 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         final String jwt = authHeader.substring(7);
         final String username;
 
-       try {
-         username = jwtService.extractUsername(jwt);
+        try {
+            username = jwtService.extractUsername(jwt);
         } catch (Exception e) {
-             
             filterChain.doFilter(request, response);
             return;
         }
@@ -58,7 +57,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
             UserDetails userDetails;
 
-            // Si el usuario ya no existe, se continúa sin sesión (401).
             try {
                 userDetails = userDetailsService.loadUserByUsername(username);
             } catch (Exception e) {
@@ -66,7 +64,6 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
                 return;
             }
 
-            // Un usuario desactivado no puede seguir usando su token.
             if (!userDetails.isEnabled()) {
                 filterChain.doFilter(request, response);
                 return;
@@ -90,4 +87,4 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
         filterChain.doFilter(request, response);
     }
-} 
+}

@@ -19,18 +19,11 @@ import java.time.Period;
 import java.util.ArrayList;
 import java.util.List;
 
-/**
- * Pacientes (gestión).
- * - El RUT se guarda sin puntos ni guion y es único.
- * - Para menores de 18 años se exige el nombre del apoderado.
- * - No se eliminan pacientes: se desactivan (conservan su historial).
- */
 @Service
 public class PacienteService {
 
     private static final String REGEX_CORREO = "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$";
 
-    // Paciente + resumen de citas + cuenta del portal
     private static final String SELECT_PACIENTE = """
             SELECT p.*, u.username AS cuenta,
                    (SELECT COUNT(*) FROM cita c WHERE c.id_paciente = p.id_paciente) AS total_citas,
@@ -84,14 +77,6 @@ public class PacienteService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /* =========================================================
-       CONSULTAS
-    ========================================================= */
-
-    /**
-     * Lista pacientes. texto: busca en nombre, apellidos, RUT, correo o teléfono.
-     * estado: "ACTIVOS", "INACTIVOS" o vacío (todos).
-     */
     @Transactional(readOnly = true)
     public List<PacienteResponse> listar(String texto, String estado) {
 
@@ -154,10 +139,6 @@ public class PacienteService {
         return resultado.get(0);
     }
 
-    /* =========================================================
-       REGISTRAR / EDITAR / ESTADO
-    ========================================================= */
-
     @Transactional
     public PacienteResponse registrar(PacienteRequest request) {
 
@@ -187,7 +168,6 @@ public class PacienteService {
         return obtener(guardado.getIdPaciente());
     }
 
-    /** El RUT no se modifica (identifica al paciente en citas y ficha). */
     @Transactional
     public PacienteResponse actualizar(Integer idPaciente, PacienteRequest request) {
 
@@ -215,10 +195,6 @@ public class PacienteService {
 
         return obtener(idPaciente);
     }
-
-    /* =========================================================
-       VALIDACIONES
-    ========================================================= */
 
     private void aplicarDatos(Paciente paciente, PacienteRequest request) {
 
@@ -262,7 +238,6 @@ public class PacienteService {
             validarLargo(direccion, 200, "La dirección no puede superar 200 caracteres.");
         }
 
-        // Apoderado
         String apoderadoNombre = textoOpcional(request.apoderadoNombre());
         String apoderadoRut = textoOpcional(request.apoderadoRut());
         String apoderadoTelefono = textoOpcional(request.apoderadoTelefono());

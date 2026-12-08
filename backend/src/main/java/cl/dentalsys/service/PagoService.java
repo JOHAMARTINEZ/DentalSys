@@ -29,18 +29,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/**
- * Pagos y comprobantes (pago, comprobante_pago).
- *
- * Reglas (notas del script v2):
- * - Cada pago va a un presupuesto ACEPTADO o a una atención CERRADA (no a ambos).
- * - El abono no puede superar el saldo. Para evitar abonos simultáneos se
- *   bloquea la fila del presupuesto o de la atención (SELECT ... FOR UPDATE).
- * - Cada pago genera su comprobante con folio único en la misma transacción.
- * - Un pago no se borra: se ANULA con responsable, fecha y motivo, y su
- *   comprobante se anula en la misma transacción.
- * - Pago de demostración (portal): simulado y marcado como tal; no hay cobro real.
- */
 @Service
 public class PagoService {
 
@@ -121,10 +109,6 @@ public class PagoService {
         this.usuarioRepository = usuarioRepository;
     }
 
-    /* =========================================================
-       CONSULTAS
-    ========================================================= */
-
     @Transactional(readOnly = true)
     public List<PagoResponse> listar(LocalDate desde, LocalDate hasta, Integer idPaciente,
                                      Integer idPresupuesto, String estado) {
@@ -173,7 +157,6 @@ public class PagoService {
                 SELECT + " WHERE pg.id_paciente = ? ORDER BY pg.fecha_hora DESC", MAPEO, idPaciente);
     }
 
-    /** Presupuestos aceptados y atenciones cerradas con saldo, de un paciente. */
     @Transactional(readOnly = true)
     public List<PendientePagoResponse> pendientes(Integer idPaciente) {
 
@@ -233,11 +216,6 @@ public class PagoService {
         return lista;
     }
 
-    /* =========================================================
-       REGISTRAR
-    ========================================================= */
-
-    /** Pago registrado por recepción o administración. */
     @Transactional
     public PagoResponse registrar(PagoRequest request, String username) {
         Usuario usuario = usuarioActual(username);
@@ -247,7 +225,6 @@ public class PagoService {
         return registrarPago(request, usuario.getIdUsuario(), null, false);
     }
 
-    /** Pago de demostración hecho por el paciente desde su portal (sin cobro real). */
     @Transactional
     public PagoResponse pagarDemo(PagoRequest request, String username) {
         Paciente paciente = pacienteDeUsuario(username);
@@ -377,7 +354,6 @@ public class PagoService {
         Number id = llave.getKey();
         int idPago = id == null ? 0 : id.intValue();
 
-        // Comprobante en la misma transacción (folio único por pago)
         String folio = "MD-" + LocalDate.now().getYear() + "-" + String.format("%06d", idPago);
         jdbcTemplate.update(
                 "INSERT INTO comprobante_pago (id_pago, folio, estado) VALUES (?, ?, 'GENERADO')",
@@ -386,10 +362,6 @@ public class PagoService {
 
         return obtener(idPago);
     }
-
-    /* =========================================================
-       ANULAR
-    ========================================================= */
 
     @Transactional
     public PagoResponse anular(Integer idPago, String motivo, String username) {
@@ -426,10 +398,6 @@ public class PagoService {
 
         return obtener(idPago);
     }
-
-    /* =========================================================
-       AUXILIARES
-    ========================================================= */
 
     private record Paciente(Integer idPaciente, Integer idUsuario) {
     }

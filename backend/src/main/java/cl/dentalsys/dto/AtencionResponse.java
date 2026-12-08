@@ -4,10 +4,6 @@ import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.List;
 
-/**
- * Atención clínica con sus tratamientos y piezas dentales.
- * estado: BORRADOR (editable) o CERRADA (no se modifica).
- */
 public record AtencionResponse(
         Integer idAtencion,
         LocalDateTime fechaHora,

@@ -16,10 +16,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Catálogo de tratamientos. Ver: todo el personal.
- * Crear / editar / activar: ADMIN y ODONTOLOGO (ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/tratamientos")
 public class TratamientoController {

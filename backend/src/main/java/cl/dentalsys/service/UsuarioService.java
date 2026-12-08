@@ -28,19 +28,6 @@ import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
-/**
- * Gestión de usuarios del sistema (solo ADMIN).
- *
- * Reglas:
- * - Desde aquí se crean usuarios del personal: ADMIN, RECEPCIONISTA y ODONTOLOGO.
- *   Las cuentas de PACIENTE se crean con el registro del portal.
- * - El rol se guarda en usuario.rol (campo legado que usa el login) y también
- *   en usuario_rol (multirol), para que ambos queden coherentes.
- * - Un ODONTOLOGO necesita especialidad, número de registro y al menos una
- *   sucursal (tablas odontologo y odontologo_sucursal).
- * - El rol no se cambia después de crear el usuario.
- * - No se puede desactivar el propio usuario ni el último ADMIN activo.
- */
 @Service
 public class UsuarioService {
 
@@ -77,10 +64,6 @@ public class UsuarioService {
         this.jdbcTemplate = jdbcTemplate;
     }
 
-    /* =========================================================
-       CONSULTAS
-    ========================================================= */
-
     @Transactional(readOnly = true)
     public List<UsuarioResponse> listar() {
 
@@ -97,10 +80,6 @@ public class UsuarioService {
     public UsuarioResponse buscarPorId(Integer idUsuario) {
         return aResponse(obtenerUsuario(idUsuario), mapaSucursales());
     }
-
-    /* =========================================================
-       CREAR
-    ========================================================= */
 
     @Transactional
     public UsuarioResponse crear(UsuarioRequest request) {
@@ -128,7 +107,6 @@ public class UsuarioService {
 
         Usuario guardado = usuarioRepository.save(usuario);
 
-        // Multirol: se registra el mismo rol en usuario_rol
         jdbcTemplate.update(
                 "INSERT INTO usuario_rol (id_usuario, id_rol) "
                         + "SELECT ?, id_rol FROM rol WHERE nombre = ?",
@@ -155,10 +133,6 @@ public class UsuarioService {
         return aResponse(guardado, mapaSucursales());
     }
 
-    /* =========================================================
-       EDITAR
-    ========================================================= */
-
     @Transactional
     public UsuarioResponse actualizar(Integer idUsuario, UsuarioRequest request) {
 
@@ -168,8 +142,6 @@ public class UsuarioService {
 
         Usuario usuario = obtenerUsuario(idUsuario);
 
-        // Un paciente con cuenta no puede cambiar su RUT desde aquí:
-        // su ficha y sus citas están asociadas a ese RUT.
         if (usuario.getRol() == Rol.PACIENTE
                 && request.rut() != null
                 && !RutValidator.normalizar(request.rut().trim())
@@ -202,10 +174,6 @@ public class UsuarioService {
 
         return aResponse(usuario, mapaSucursales());
     }
-
-    /* =========================================================
-       CONTRASEÑA Y ESTADO
-    ========================================================= */
 
     @Transactional
     public void cambiarPassword(Integer idUsuario, String password) {
@@ -243,7 +211,6 @@ public class UsuarioService {
         usuario.setEstado(activar ? 1 : 0);
         usuarioRepository.save(usuario);
 
-        // La tabla odontologo tiene su propio estado: se mantiene igual
         if (usuario.getRol() == Rol.ODONTOLOGO) {
             jdbcTemplate.update(
                     "UPDATE odontologo SET estado = ? WHERE id_usuario = ?",
@@ -255,15 +222,6 @@ public class UsuarioService {
         return aResponse(usuario, mapaSucursales());
     }
 
-    /* =========================================================
-       VALIDACIONES
-    ========================================================= */
-
-    /**
-     * Valida y copia RUT, nombres, apellidos, correo, teléfono y usuario.
-     * idActual = null al crear; al editar se excluye el propio usuario
-     * de las validaciones de duplicados.
-     */
     private void aplicarDatosBasicos(
             Usuario usuario,
             UsuarioRequest request,
@@ -333,10 +291,6 @@ public class UsuarioService {
         usuario.setUsername(username);
     }
 
-    /**
-     * Valida especialidad, número de registro y sucursales de un odontólogo.
-     * Devuelve los ids de sucursal sin repetidos.
-     */
     private List<Integer> validarDatosOdontologo(
             UsuarioRequest request,
             Integer idActual) {
@@ -387,11 +341,6 @@ public class UsuarioService {
         return ids;
     }
 
-    /**
-     * Deja al odontólogo asignado exactamente a las sucursales indicadas.
-     * No permite quitar una sucursal que ya tiene citas, horarios,
-     * bloqueos, atenciones o presupuestos (la base lo impediría igual).
-     */
     private void actualizarSucursales(Integer idUsuario, List<Integer> nuevas) {
 
         List<OdontologoSucursal> actuales =
@@ -479,10 +428,6 @@ public class UsuarioService {
         }
     }
 
-    /* =========================================================
-       CONVERSIÓN A RESPUESTA
-    ========================================================= */
-
     private UsuarioResponse aResponse(
             Usuario usuario,
             Map<Integer, Sucursal> sucursales) {
@@ -541,10 +486,6 @@ public class UsuarioService {
                 listaSucursales
         );
     }
-
-    /* =========================================================
-       UTILIDADES
-    ========================================================= */
 
     private Map<Integer, Sucursal> mapaSucursales() {
         return sucursalRepository.findAll()

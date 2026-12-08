@@ -18,9 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Atenciones clínicas. Solo ODONTOLOGO (ver SecurityConfig).
- */
 @RestController
 @RequestMapping("/api/atenciones")
 public class AtencionController {

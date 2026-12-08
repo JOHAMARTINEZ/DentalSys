@@ -9,10 +9,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Lista de tipos de atención (motivos) para el formulario de reserva.
- * Es pública: también la usa el paciente sin sesión.
- */
 @RestController
 @RequestMapping("/api/motivos-cita")
 public class MotivoCitaController {

@@ -18,11 +18,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 import java.util.List;
 
-/**
- * Portal del paciente. Solo PACIENTE (ver SecurityConfig).
- * Citas, presupuestos y pagos del paciente están en sus controladores
- * (/api/citas/mis-citas, /api/presupuestos/mis-presupuestos, /api/pagos/mis-pagos).
- */
 @RestController
 @RequestMapping("/api/portal")
 public class PortalController {

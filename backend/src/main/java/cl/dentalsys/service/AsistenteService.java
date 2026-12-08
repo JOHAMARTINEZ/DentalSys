@@ -30,16 +30,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Asistente de IA (Google Gemini) para el personal de la clínica.
- *
- * - Solo apoyo ADMINISTRATIVO: agenda, horarios, caja, uso del sistema,
- *   redacción de mensajes. No entrega diagnósticos ni indicaciones clínicas.
- * - La clave se lee de la variable de entorno GEMINI_API_KEY (archivo .env,
- *   que no se sube a GitHub). Sin clave, el asistente queda "no configurado".
- * - No se envían datos personales ni clínicos de pacientes (ver AsistenteContextoService).
- * - Límite de uso por usuario para cuidar la cuota gratuita de la API.
- */
 @Service
 public class AsistenteService {
 
@@ -48,18 +38,24 @@ public class AsistenteService {
     private static final String URL_GEMINI =
             "https://generativelanguage.googleapis.com/v1beta/models/{modelo}:generateContent";
 
-    /** Máximo de preguntas por usuario dentro de la ventana de tiempo. */
     private static final int LIMITE_PREGUNTAS = 20;
     private static final Duration VENTANA_LIMITE = Duration.ofMinutes(10);
 
-    /** Cuántos mensajes anteriores se envían como contexto de la conversación. */
     private static final int MAX_HISTORIAL = 12;
 
     private final UsuarioRepository usuarioRepository;
     private final AsistenteContextoService contextoService;
+    private static final List<String> MODELOS_RESPALDO = List.of(
+            "gemini-3.6-flash",
+            "gemini-3.5-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.7-flash"
+    );
+
     private final RestClient restClient;
     private final String apiKey;
-    private final String modelo;
+    private final List<String> modelos;
+    private volatile String modeloActivo;
 
     private final Map<String, Deque<Instant>> usoPorUsuario = new ConcurrentHashMap<>();
 
@@ -67,13 +63,21 @@ public class AsistenteService {
             UsuarioRepository usuarioRepository,
             AsistenteContextoService contextoService,
             @Value("${gemini.api-key:}") String apiKey,
-            @Value("${gemini.model:gemini-3.5-flash-lite}") String modelo) {
+            @Value("${gemini.model:gemini-3.6-flash}") String modelo) {
 
         this.usuarioRepository = usuarioRepository;
         this.contextoService = contextoService;
-        // Se quitan espacios y comillas por si la clave se pegó como "AQ...." en el .env
         this.apiKey = apiKey == null ? "" : apiKey.trim().replaceAll("^[\"']+|[\"']+$", "");
-        this.modelo = modelo == null || modelo.isBlank() ? "gemini-3.5-flash-lite" : modelo.trim();
+
+        List<String> candidatos = new ArrayList<>();
+        if (modelo != null && !modelo.isBlank()) {
+            candidatos.add(modelo.trim());
+        }
+        MODELOS_RESPALDO.stream()
+                .filter(m -> !candidatos.contains(m))
+                .forEach(candidatos::add);
+        this.modelos = List.copyOf(candidatos);
+        this.modeloActivo = this.modelos.get(0);
 
         HttpClient httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(10))
@@ -88,12 +92,13 @@ public class AsistenteService {
         if (this.apiKey.isEmpty()) {
             log.info("Asistente IA: GEMINI_API_KEY no está definida. El asistente quedará desactivado.");
         } else {
-            log.info("Asistente IA: activo con el modelo {}", this.modelo);
+            log.info("Asistente IA: activo con el modelo {} (respaldo: {})",
+                    this.modeloActivo, this.modelos.subList(1, this.modelos.size()));
         }
     }
 
     public AsistenteEstadoResponse estado() {
-        return new AsistenteEstadoResponse(!apiKey.isEmpty(), modelo);
+        return new AsistenteEstadoResponse(!apiKey.isEmpty(), modeloActivo);
     }
 
     public AsistenteResponse responder(String username, AsistenteRequest request) {
@@ -128,19 +133,10 @@ public class AsistenteService {
         Map<String, Object> respuesta = llamarGemini(cuerpo);
         String texto = extraerTexto(respuesta);
 
-        return new AsistenteResponse(texto, modelo);
+        return new AsistenteResponse(texto, modeloActivo);
     }
 
-    /* =========================================================
-       LLAMADA A GEMINI
-    ========================================================= */
-
-    /**
-     * Envía la pregunta a Gemini. La clave va en el encabezado x-goog-api-key
-     * (forma recomendada). Si Google rechaza las claves nuevas "AQ." con
-     * ACCESS_TOKEN_TYPE_UNSUPPORTED, se reintenta una vez con la clave en ?key=.
-     */
-    private Map<String, Object> enviar(Map<String, Object> cuerpo, boolean claveEnUrl) {
+    private Map<String, Object> enviar(String modelo, Map<String, Object> cuerpo, boolean claveEnUrl) {
         RestClient.RequestBodySpec peticion = claveEnUrl
                 ? restClient.post().uri(URL_GEMINI + "?key={clave}", modelo, apiKey)
                 : restClient.post().uri(URL_GEMINI, modelo).header("x-goog-api-key", apiKey);
@@ -153,49 +149,71 @@ public class AsistenteService {
                 });
     }
 
-    private Map<String, Object> llamarGemini(Map<String, Object> cuerpo) {
+    private Map<String, Object> enviarConModelo(String modelo, Map<String, Object> cuerpo) {
         try {
-            Map<String, Object> respuesta;
-            try {
-                respuesta = enviar(cuerpo, false);
-            } catch (RestClientResponseException e) {
-                if (e.getStatusCode().value() == 401
-                        && e.getResponseBodyAsString().contains("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
-                    log.info("Asistente IA: reintentando con la clave en la URL (?key=)");
-                    respuesta = enviar(cuerpo, true);
-                } else {
-                    throw e;
+            return enviar(modelo, cuerpo, false);
+        } catch (RestClientResponseException e) {
+            if (e.getStatusCode().value() == 401
+                    && e.getResponseBodyAsString().contains("ACCESS_TOKEN_TYPE_UNSUPPORTED")) {
+                log.info("Asistente IA: reintentando {} con la clave en la URL", modelo);
+                return enviar(modelo, cuerpo, true);
+            }
+            throw e;
+        }
+    }
+
+    private static boolean probarOtroModelo(RestClientResponseException e) {
+        int status = e.getStatusCode().value();
+        String detalle = e.getResponseBodyAsString().toLowerCase();
+        return status == 404
+                || status == 401
+                || status == 403
+                || (status == 400 && (detalle.contains("not found") || detalle.contains("not supported")));
+    }
+
+    private Map<String, Object> llamarGemini(Map<String, Object> cuerpo) {
+
+        List<String> orden = new ArrayList<>();
+        orden.add(modeloActivo);
+        modelos.stream().filter(m -> !m.equals(modeloActivo)).forEach(orden::add);
+
+        RestClientResponseException primerError = null;
+
+        try {
+            for (String modelo : orden) {
+                try {
+                    Map<String, Object> respuesta = enviarConModelo(modelo, cuerpo);
+
+                    if (respuesta == null) {
+                        throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                                "El asistente no respondió. Intenta nuevamente.");
+                    }
+
+                    if (!modelo.equals(modeloActivo)) {
+                        log.info("Asistente IA: se usará el modelo {} desde ahora", modelo);
+                        modeloActivo = modelo;
+                    }
+                    return respuesta;
+
+                } catch (RestClientResponseException e) {
+                    log.warn("Asistente IA: {} respondió {}: {}", modelo, e.getStatusCode().value(),
+                            recortar(e.getResponseBodyAsString(), 300));
+                    if (primerError == null) {
+                        primerError = e;
+                    }
+                    if (!probarOtroModelo(e)) {
+                        throw e;
+                    }
                 }
             }
 
-            if (respuesta == null) {
-                throw new ResponseStatusException(HttpStatus.BAD_GATEWAY,
-                        "El asistente no respondió. Intenta nuevamente.");
-            }
-            return respuesta;
+            throw primerError != null
+                    ? primerError
+                    : new ResponseStatusException(HttpStatus.BAD_GATEWAY,
+                            "El asistente no respondió. Intenta nuevamente.");
 
         } catch (RestClientResponseException e) {
-            int status = e.getStatusCode().value();
-            // Se registra el detalle técnico (sin la clave) para poder revisar el problema
-            log.warn("Asistente IA: Gemini respondió {}: {}", status, recortar(e.getResponseBodyAsString(), 500));
-
-            String mensaje = switch (status) {
-                case 400 -> e.getResponseBodyAsString().contains("API_KEY")
-                        ? "La clave de Gemini no es válida. Revisa GEMINI_API_KEY en el archivo .env."
-                        : "El asistente no pudo procesar la pregunta. Intenta escribirla de otra forma.";
-                case 401 -> e.getResponseBodyAsString().contains("ACCESS_TOKEN_TYPE_UNSUPPORTED")
-                        ? "Google no está aceptando esta clave (falla conocida de las claves nuevas \"AQ.\"). "
-                        + "Prueba más tarde o con una clave de otro proyecto."
-                        : "Google rechazó la clave de Gemini (401). Revisa GEMINI_API_KEY en el archivo .env "
-                        + "o crea una clave nueva en Google AI Studio.";
-                case 403 -> "La clave de Gemini no tiene permiso para usar este modelo (403). "
-                        + "Revisa en Google AI Studio que la clave esté activa.";
-                case 404 -> "El modelo de IA configurado (" + modelo + ") no está disponible.";
-                case 429 -> "Se alcanzó el límite gratuito de uso de la IA. Espera un momento e intenta nuevamente.";
-                default -> "El servicio de IA no está disponible en este momento. Intenta más tarde.";
-            };
-            HttpStatus codigo = status == 429 ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_GATEWAY;
-            throw new ResponseStatusException(codigo, mensaje);
+            throw errorGemini(e);
 
         } catch (ResourceAccessException e) {
             log.warn("Asistente IA: sin conexión con Gemini: {}", e.getMessage());
@@ -209,13 +227,37 @@ public class AsistenteService {
         }
     }
 
+    private ResponseStatusException errorGemini(RestClientResponseException e) {
+        int status = e.getStatusCode().value();
+        String detalle = e.getResponseBodyAsString();
+
+        String mensaje = switch (status) {
+            case 400 -> detalle.contains("API_KEY")
+                    ? "La clave de Gemini no es válida. Revisa GEMINI_API_KEY en el archivo .env."
+                    : "El asistente no pudo procesar la pregunta. Intenta escribirla de otra forma.";
+            case 401 -> detalle.contains("ACCESS_TOKEN_TYPE_UNSUPPORTED")
+                    ? "Google no está aceptando esta clave. Crea una clave nueva en Google AI Studio "
+                    + "(idealmente en un proyecto nuevo) y reemplázala en el archivo .env."
+                    : "Google rechazó la clave de Gemini (401). Revisa GEMINI_API_KEY en el archivo .env "
+                    + "o crea una clave nueva en Google AI Studio.";
+            case 403 -> "La clave de Gemini no tiene permiso para usar los modelos configurados (403). "
+                    + "Revisa en Google AI Studio que la clave esté activa.";
+            case 404 -> "Ninguno de los modelos de IA configurados está disponible ("
+                    + String.join(", ", modelos) + ").";
+            case 429 -> "Se alcanzó el límite gratuito de uso de la IA. Espera un momento e intenta nuevamente.";
+            default -> "El servicio de IA no está disponible en este momento. Intenta más tarde.";
+        };
+
+        HttpStatus codigo = status == 429 ? HttpStatus.TOO_MANY_REQUESTS : HttpStatus.BAD_GATEWAY;
+        return new ResponseStatusException(codigo, mensaje);
+    }
+
     @SuppressWarnings("unchecked")
     private String extraerTexto(Map<String, Object> respuesta) {
 
         Object candidatos = respuesta.get("candidates");
 
         if (!(candidatos instanceof List<?> lista) || lista.isEmpty()) {
-            // Gemini bloqueó la pregunta (filtros de seguridad) o no generó nada
             log.warn("Asistente IA: respuesta sin candidatos: {}", recortar(String.valueOf(respuesta.get("promptFeedback")), 300));
             return "No puedo responder esa pregunta. Recuerda que solo apoyo en temas administrativos de la clínica.";
         }
@@ -247,7 +289,6 @@ public class AsistenteService {
         return resultado;
     }
 
-    /** Convierte el historial del frontend al formato de Gemini (user / model). */
     private List<Map<String, Object>> conversacion(AsistenteRequest request) {
 
         List<Map<String, Object>> contenidos = new ArrayList<>();
@@ -265,7 +306,6 @@ public class AsistenteService {
             ));
         }
 
-        // Gemini exige que la conversación empiece con "user"
         while (!contenidos.isEmpty() && "model".equals(contenidos.get(0).get("role"))) {
             contenidos.remove(0);
         }
@@ -277,10 +317,6 @@ public class AsistenteService {
 
         return contenidos;
     }
-
-    /* =========================================================
-       LÍMITE DE USO (protege la cuota gratuita)
-    ========================================================= */
 
     private void revisarLimite(String username) {
         Instant ahora = Instant.now();
@@ -301,10 +337,6 @@ public class AsistenteService {
             usos.addLast(ahora);
         }
     }
-
-    /* =========================================================
-       INSTRUCCIONES DEL ASISTENTE (según el rol)
-    ========================================================= */
 
     private String instrucciones(Rol rol) {
 
@@ -357,13 +389,17 @@ public class AsistenteService {
                     MÓDULOS DEL MENÚ LATERAL Y CÓMO SE USAN:
                     - Inicio: resumen del día e indicadores.
                     - Pacientes: botón "Nuevo paciente"; "Editar datos"; filtros Activos/Inactivos; ver si tiene cuenta del portal.
-                    - Agenda: vista por día o "Semana"; "Nueva cita"; desde una cita se puede confirmar, "Reprogramar",
+                    - Agenda: vistas "Por horas" (grilla por odontólogo; clic en una casilla libre para agendar),
+                      "Lista" y "Semana"; "Nueva cita"; desde una cita se puede confirmar, "Reprogramar",
                       "Cancelar cita", marcar "No asistió" y ver el "Historial".
-                    - Horarios: "Agregar tramo" de atención semanal por odontólogo y sucursal; "Bloquear agenda"
-                      para vacaciones o ausencias; "Anular bloqueo".
+                    - Horarios: "Agregar tramo" de atención semanal por odontólogo y sucursal (cada sucursal
+                      tiene su color); pestaña "Cobertura" con quién atiende cada día en cada sucursal;
+                      "Bloquear agenda" para vacaciones o ausencias; "Anular bloqueo".
                     - Tratamientos: catálogo con "Nuevo tratamiento" y costo base.
                     - Pagos: "Registrar pago" de un presupuesto aceptado o de una atención cerrada,
                       "Registrar y emitir comprobante", imprimir comprobante y "Anular pago" con motivo.
+                    - Estadísticas: citas por mes, ingresos por medio de pago, tratamientos más realizados,
+                      carga por odontólogo y sucursal, y tasa de aceptación de presupuestos.
                     - Usuarios: "Nuevo usuario" (Administrador, Recepcionista u Odontólogo, con sus sucursales),
                       activar o desactivar cuentas y "Asignar nueva contraseña". No puede desactivarse a sí mismo
                       ni dejar la clínica sin administradores activos.
@@ -376,9 +412,10 @@ public class AsistenteService {
                     - Inicio: citas del día y pendientes.
                     - Pacientes: "Nuevo paciente" (si es menor, "Agregar apoderado"); "Editar datos".
                       El RUT no se puede cambiar después de registrar.
-                    - Agenda: "Nueva cita" (elige sucursal, odontólogo, día y hora disponible);
-                      confirmar citas RESERVADAS, "Reprogramar", "Cancelar cita", marcar "No asistió".
-                    - Horarios: ver y ajustar tramos de atención; "Bloquear agenda".
+                    - Agenda: "Nueva cita" (elige sucursal, odontólogo, día y hora disponible) o, en la vista
+                      "Por horas", clic en una casilla libre; confirmar citas RESERVADAS, "Reprogramar",
+                      "Cancelar cita", marcar "No asistió".
+                    - Horarios: ver y ajustar tramos de atención; pestaña "Cobertura"; "Bloquear agenda".
                     - Presupuestos: ver presupuestos, "Registrar aceptación" o "Registrar rechazo"
                       cuando el paciente responde en la clínica, "Registrar abono" e "Imprimir".
                     - Pagos: "Registrar pago" y "Registrar y emitir comprobante"; "Anular pago" con motivo.
@@ -392,9 +429,10 @@ public class AsistenteService {
                     - Inicio: tus citas de hoy.
                     - Agenda: tus citas; desde una cita, "Registrar atención clínica".
                     - Horarios: tu horario semanal y bloqueos.
-                    - Ficha clínica: seleccionar paciente; antecedentes (alergias, etc.); "Nueva atención"
-                      con tratamientos realizados y odontograma; "Guardar borrador" y luego "Cerrar atención"
-                      (una atención cerrada ya no se edita).
+                    - Ficha clínica: seleccionar paciente; pestaña "Odontograma" con lo realizado (azul) y lo
+                      planificado en presupuestos (rojo), con historial por pieza; antecedentes (alergias, etc.);
+                      "Nueva atención" con tratamientos realizados y piezas; "Guardar borrador" y luego
+                      "Cerrar atención" (una atención cerrada ya no se edita).
                     - Tratamientos: catálogo y costos base ("Nuevo tratamiento").
                     - Presupuestos: "Nuevo presupuesto" con tratamientos y piezas dentales; "Imprimir".
                     Recuerda: tú NO das apoyo clínico aunque quien pregunta sea odontólogo; solo

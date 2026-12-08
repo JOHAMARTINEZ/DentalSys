@@ -24,7 +24,6 @@ public class Paciente {
     @Column(name = "id_paciente")
     private Integer idPaciente;
 
-    // Se guarda sin puntos ni guion (ej: 123456785)
     @Column(name = "rut", nullable = false, unique = true, length = 12)
     private String rut;
 
@@ -46,7 +45,6 @@ public class Paciente {
     @Column(name = "direccion", length = 200)
     private String direccion;
 
-    // Datos del apoderado (opcionales; se usan para pacientes menores de edad)
     @Column(name = "apoderado_nombre", length = 150)
     private String apoderadoNombre;
 
@@ -60,7 +58,6 @@ public class Paciente {
     @Column(name = "estado", nullable = false)
     private Integer estado = 1;
 
-    // Cuenta del portal (opcional). No se envía al frontend.
     @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_usuario")

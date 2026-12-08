@@ -6,12 +6,6 @@ import jakarta.validation.constraints.Size;
 
 import java.util.List;
 
-/**
- * Pregunta al asistente de IA.
- * historial: mensajes anteriores de la misma conversación (opcional),
- * para que el asistente entienda preguntas de seguimiento.
- * rol de cada mensaje: "usuario" o "asistente".
- */
 public record AsistenteRequest(
 
         @NotBlank(message = "Escribe una pregunta")
