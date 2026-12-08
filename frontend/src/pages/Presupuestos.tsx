@@ -21,8 +21,6 @@ import Skeleton from '@mui/material/Skeleton'
 import Snackbar from '@mui/material/Snackbar'
 import Stack from '@mui/material/Stack'
 import TextField from '@mui/material/TextField'
-import ToggleButton from '@mui/material/ToggleButton'
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
@@ -46,17 +44,13 @@ import { imprimirComprobante, imprimirPresupuesto } from '../services/imprimir'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import PaginacionTabla from '../components/ui/PaginacionTabla'
+import { usePaginacion } from '../components/ui/usePaginacion'
+import SelectorPiezas from '../components/odontograma/SelectorPiezas'
+import { construirRegistros, tipoDeTratamiento } from '../components/odontograma/registros'
+import type { AtencionOdontograma, RegistroPieza } from '../components/odontograma/registros'
+import { temaDeRol } from '../components/layout/temaRol'
 
-/* =========================================================
-   PRESUPUESTOS
-   - Odontólogo: emite y edita (mientras está pendiente) sus
-     presupuestos, con tratamientos y piezas dentales.
-   - Recepción: registra la respuesta del paciente (aceptado /
-     rechazado), los abonos y emite comprobantes.
-   - El saldo viene de la vista vw_saldo_presupuesto.
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
@@ -163,134 +157,6 @@ function isoMasDias(dias: number): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 }
 
-/* =========================================================
-   ODONTOGRAMA (notación FDI)
-========================================================= */
-
-const PERMANENTES = {
-  superior: ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'],
-  inferior: ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'],
-}
-const TEMPORALES = {
-  superior: ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65'],
-  inferior: ['85', '84', '83', '82', '81', '71', '72', '73', '74', '75'],
-}
-const SUPERFICIES = ['O', 'M', 'D', 'V', 'P', 'L']
-const NOMBRE_SUPERFICIE: Record<string, string> = {
-  O: 'Oclusal', M: 'Mesial', D: 'Distal', V: 'Vestibular', P: 'Palatino', L: 'Lingual',
-}
-
-function Odontograma({ piezas, onChange, soloLectura }: {
-  piezas: Pieza[]
-  onChange: (p: Pieza[]) => void
-  soloLectura?: boolean
-}) {
-  const [denticion, setDenticion] = useState<'permanente' | 'temporal'>(
-    piezas.some((p) => Number(p.pieza[0]) >= 5) ? 'temporal' : 'permanente',
-  )
-  const arcadas = denticion === 'permanente' ? PERMANENTES : TEMPORALES
-  const elegidas = new Set(piezas.map((p) => p.pieza))
-
-  const alternar = (pieza: string) => {
-    if (soloLectura) return
-    onChange(elegidas.has(pieza)
-      ? piezas.filter((p) => p.pieza !== pieza)
-      : [...piezas, { pieza, superficies: null }].sort((a, b) => a.pieza.localeCompare(b.pieza)))
-  }
-
-  const alternarSuperficie = (pieza: string, sup: string) => {
-    if (soloLectura) return
-    onChange(piezas.map((p) => {
-      if (p.pieza !== pieza) return p
-      const actuales = (p.superficies ?? '').split(',').filter(Boolean)
-      const nuevas = actuales.includes(sup) ? actuales.filter((s) => s !== sup) : [...actuales, sup]
-      return { ...p, superficies: nuevas.length ? SUPERFICIES.filter((s) => nuevas.includes(s)).join(',') : null }
-    }))
-  }
-
-  const fila = (lista: string[]) => (
-    <Box sx={{ display: 'flex', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-      {lista.map((pieza, i) => {
-        const activa = elegidas.has(pieza)
-        return (
-          <Box key={pieza} sx={{ display: 'flex' }}>
-            {i === lista.length / 2 && <Box sx={{ width: 10, borderLeft: '2px dashed', borderColor: 'divider', ml: 0.5 }} />}
-            <Box
-              component="button"
-              type="button"
-              onClick={() => alternar(pieza)}
-              disabled={soloLectura}
-              sx={{
-                all: 'unset',
-                cursor: soloLectura ? 'default' : 'pointer',
-                width: 36,
-                height: 44,
-                borderRadius: '10px 10px 14px 14px',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '0.78rem',
-                border: '2px solid',
-                borderColor: activa ? 'transparent' : '#d6deeb',
-                color: activa ? '#fff' : '#526077',
-                background: activa ? GRADIENT : '#fff',
-                transition: 'all .15s',
-                '&:hover': soloLectura ? {} : { borderColor: 'primary.light' },
-              }}
-            >
-              {pieza}
-            </Box>
-          </Box>
-        )
-      })}
-    </Box>
-  )
-
-  return (
-    <Box>
-      {!soloLectura && (
-        <ToggleButtonGroup size="small" exclusive value={denticion} onChange={(_, v) => v && setDenticion(v)} sx={{ mb: 2 }}>
-          <ToggleButton value="permanente">Permanente</ToggleButton>
-          <ToggleButton value="temporal">Temporal</ToggleButton>
-        </ToggleButtonGroup>
-      )}
-      <Stack spacing={1.5} sx={{ p: 2, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Superior</Typography>
-        {fila(arcadas.superior)}
-        <Divider />
-        {fila(arcadas.inferior)}
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Inferior</Typography>
-      </Stack>
-
-      {piezas.length > 0 && (
-        <Stack spacing={1} sx={{ mt: 2 }}>
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>Superficies (opcional)</Typography>
-          {piezas.map((p) => (
-            <Stack key={p.pieza} direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-              <Chip label={`Pieza ${p.pieza}`} color="primary" size="small" sx={{ minWidth: 80 }} />
-              {SUPERFICIES.map((s) => {
-                const activa = (p.superficies ?? '').split(',').includes(s)
-                return (
-                  <Tooltip key={s} title={NOMBRE_SUPERFICIE[s]}>
-                    <Chip
-                      label={s}
-                      size="small"
-                      variant={activa ? 'filled' : 'outlined'}
-                      color={activa ? 'secondary' : 'default'}
-                      onClick={soloLectura ? undefined : () => alternarSuperficie(p.pieza, s)}
-                    />
-                  </Tooltip>
-                )
-              })}
-            </Stack>
-          ))}
-        </Stack>
-      )}
-    </Box>
-  )
-}
-
-
 let contadorFilas = 0
 const nuevaFila = (): Fila => ({ clave: ++contadorFilas, idTratamiento: '', cantidad: '1', costo: '', piezas: [] })
 
@@ -311,7 +177,6 @@ function Presupuestos() {
   const [catalogo, setCatalogo] = useState<Tratamiento[]>([])
   const [misSucursales, setMisSucursales] = useState<Sucursal[]>([])
 
-  // Editor
   const [editor, setEditor] = useState(false)
   const [editando, setEditando] = useState<Presupuesto | null>(null)
   const [paciente, setPaciente] = useState<PacienteOpcion | null>(null)
@@ -320,14 +185,13 @@ function Presupuestos() {
   const [filas, setFilas] = useState<Fila[]>([])
   const [filaPiezas, setFilaPiezas] = useState<number | null>(null)
   const [errorEditor, setErrorEditor] = useState('')
+  const [registrosPaciente, setRegistrosPaciente] = useState<RegistroPieza[]>([])
 
-  // Detalle
   const [detalle, setDetalle] = useState<Presupuesto | null>(null)
   const [abonos, setAbonos] = useState<Pago[]>([])
   const [errorDetalle, setErrorDetalle] = useState('')
   const [confirmar, setConfirmar] = useState<Estado | null>(null)
 
-  // Abono
   const [dlgAbono, setDlgAbono] = useState(false)
   const [montoAbono, setMontoAbono] = useState('')
   const [medioAbono, setMedioAbono] = useState('EFECTIVO')
@@ -335,7 +199,6 @@ function Presupuestos() {
 
   const [guardando, setGuardando] = useState(false)
   const [aviso, setAviso] = useState('')
-  // Último abono registrado: el aviso ofrece imprimir su comprobante
   const [ultimoPago, setUltimoPago] = useState<Pago | null>(null)
 
   const cargar = useCallback(async () => {
@@ -351,7 +214,6 @@ function Presupuestos() {
   }, [filtroEstado])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -369,9 +231,7 @@ function Presupuestos() {
         const yo = o.find((x) => x.idUsuario === sesion.idUsuario)
         setMisSucursales(s.filter((suc) => yo?.sucursales.includes(suc.idSucursal)))
       })
-      .catch(() => {
-        // Si falla, el editor mostrará listas vacías
-      })
+      .catch((err) => setError(mensajeError(err, 'No fue posible cargar los datos para emitir presupuestos.')))
   }, [esOdontologo, sesion.idUsuario])
 
   const visibles = useMemo(() => {
@@ -381,14 +241,34 @@ function Presupuestos() {
       (!texto || p.pacienteNombre.toLowerCase().includes(texto) || p.pacienteRut.toLowerCase().includes(texto) || String(p.idPresupuesto) === texto))
   }, [lista, busqueda, soloMios, sesion.idUsuario])
 
+  const pagina = usePaginacion(visibles, `${busqueda}|${filtroEstado}|${soloMios}`, 12)
+
+  useEffect(() => {
+    const idPaciente = paciente?.idPaciente
+    if (!editor || !esOdontologo || !idPaciente) {
+      setRegistrosPaciente([])
+      return
+    }
+    let activo = true
+    Promise.all([
+      apiGet<AtencionOdontograma[]>(`/api/atenciones?idPaciente=${idPaciente}`),
+      apiGet<Presupuesto[]>(`/api/presupuestos?idPaciente=${idPaciente}`),
+    ])
+      .then(([atenciones, presupuestos]) => {
+        if (!activo) return
+        const otros = presupuestos.filter((x) => x.idPresupuesto !== editando?.idPresupuesto)
+        setRegistrosPaciente(construirRegistros(atenciones, otros))
+      })
+      .catch(() => { if (activo) setRegistrosPaciente([]) })
+    return () => { activo = false }
+  }, [editor, esOdontologo, paciente?.idPaciente, editando?.idPresupuesto])
+
   const resumen = useMemo(() => ({
     pendientes: lista.filter((p) => p.estado === 'PENDIENTE').length,
     aceptados: lista.filter((p) => p.estado === 'ACEPTADO').length,
     porCobrar: lista.filter((p) => p.estado === 'ACEPTADO').reduce((t, p) => t + Number(p.saldoPendiente), 0),
     abonado: lista.filter((p) => p.estado === 'ACEPTADO').reduce((t, p) => t + Number(p.totalAbonado), 0),
   }), [lista])
-
-  /* ---------- Editor ---------- */
 
   const abrirNuevo = () => {
     setEditando(null)
@@ -463,8 +343,6 @@ function Presupuestos() {
     }
   }
 
-  /* ---------- Detalle ---------- */
-
   const abrirDetalle = async (p: Presupuesto) => {
     setDetalle(p)
     setAbonos([])
@@ -537,10 +415,8 @@ function Presupuestos() {
   }
 
   const filaActual = filas.find((f) => f.clave === filaPiezas)
-
-  /* =========================================================
-     RENDER
-  ========================================================= */
+  const nombreFilaActual = catalogo.find((t) => t.idTratamiento === filaActual?.idTratamiento)?.nombre ?? ''
+  const tipoFilaActual = tipoDeTratamiento(nombreFilaActual)
 
   return (
     <Box>
@@ -601,7 +477,7 @@ function Presupuestos() {
 
       {!cargando && visibles.length > 0 && (
         <Grid container spacing={2}>
-          {visibles.map((p, indice) => {
+          {pagina.visibles.map((p, indice) => {
             const estado = ESTADOS[p.estado]
             const avance = Number(p.montoTotal) > 0 ? (Number(p.totalAbonado) / Number(p.montoTotal)) * 100 : 0
             return (
@@ -649,8 +525,8 @@ function Presupuestos() {
           })}
         </Grid>
       )}
+      {!cargando && <PaginacionTabla {...pagina.props} opciones={[12, 24, 48]} />}
 
-      {/* ===== Detalle ===== */}
       <Dialog open={detalle !== null && !dlgAbono && confirmar === null} onClose={alCerrar(() => setDetalle(null), { escape: true })} fullWidth maxWidth="md">
         {detalle && (
           <>
@@ -751,7 +627,6 @@ function Presupuestos() {
         )}
       </Dialog>
 
-      {/* ===== Confirmar estado ===== */}
       <Dialog open={confirmar !== null} onClose={alCerrar(() => setConfirmar(null), { bloqueado: guardando })} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>
           {confirmar === 'ANULADO' ? 'Anular presupuesto' : confirmar === 'ACEPTADO' ? 'Registrar aceptación' : 'Registrar rechazo'}
@@ -773,7 +648,6 @@ function Presupuestos() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Abono ===== */}
       <Dialog open={dlgAbono} onClose={alCerrar(() => setDlgAbono(false), { bloqueado: guardando })} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>Registrar abono</DialogTitle>
         <DialogContent dividers>
@@ -799,7 +673,6 @@ function Presupuestos() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Editor ===== */}
       <Dialog open={editor} onClose={alCerrar(() => setEditor(false), { bloqueado: guardando })} fullWidth maxWidth="lg">
         <DialogTitle sx={{ fontWeight: 800 }}>{editando ? `Editar presupuesto N° ${editando.idPresupuesto}` : 'Nuevo presupuesto'}</DialogTitle>
         <DialogContent dividers>
@@ -879,13 +752,35 @@ function Presupuestos() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Piezas ===== */}
       <Dialog open={filaActual !== undefined} onClose={alCerrar(() => setFilaPiezas(null))} fullWidth maxWidth="md">
-        <DialogTitle sx={{ fontWeight: 800 }}>Piezas dentales · {catalogo.find((t) => t.idTratamiento === filaActual?.idTratamiento)?.nombre}</DialogTitle>
+        <DialogTitle sx={{ fontWeight: 800 }}>Piezas dentales · {nombreFilaActual}</DialogTitle>
         <DialogContent dividers>
-          {filaActual && <Odontograma piezas={filaActual.piezas} onChange={(p) => cambiarFila(filaActual.clave, { piezas: p })} />}
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+            {tipoFilaActual === 'restauracion'
+              ? 'Elige la pieza y marca las caras que se van a restaurar (notación FDI).'
+              : tipoFilaActual === 'otro'
+                ? 'Si el tratamiento no es de una pieza en particular, déjalo vacío.'
+                : 'Elige las piezas a tratar (notación FDI).'}
+          </Typography>
+          {filaActual && (
+            <SelectorPiezas
+              piezas={filaActual.piezas}
+              registros={registrosPaciente}
+              color={temaDeRol(rol).main}
+              fondo={temaDeRol(rol).tint}
+              onChange={(p) => cambiarFila(filaActual.clave, {
+                piezas: p,
+                ...(p.length > 0 && tipoFilaActual !== 'otro' ? { cantidad: String(p.length) } : {}),
+              })}
+            />
+          )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
+          {filaActual && filaActual.piezas.length > 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
+              {filaActual.piezas.length} pieza{filaActual.piezas.length > 1 ? 's' : ''} · cantidad {filaActual.cantidad}
+            </Typography>
+          )}
           <Button variant="contained" onClick={() => setFilaPiezas(null)}>Listo</Button>
         </DialogActions>
       </Dialog>

@@ -50,22 +50,15 @@ import ChildCareOutlinedIcon from '@mui/icons-material/ChildCareOutlined'
 import PhonelinkRingOutlinedIcon from '@mui/icons-material/PhonelinkRingOutlined'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 
 import { apiGet, apiPost, apiPut, getRol, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import PaginacionTabla from '../components/ui/PaginacionTabla'
+import { usePaginacion } from '../components/ui/usePaginacion'
 
-/* =========================================================
-   PACIENTES
-   - Recepción y administración: registrar, editar, activar/desactivar.
-   - Odontólogo: solo consulta.
-   - Ficha lateral con datos, apoderado, cuenta del portal e
-     historial de citas del paciente.
-   Endpoints: /api/pacientes y /api/citas?idPaciente=
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 
 interface Paciente {
@@ -97,6 +90,29 @@ interface CitaPaciente {
   odontologoNombre: string
   sucursalNombre: string
 }
+
+interface PendientePago {
+  tipo: 'PRESUPUESTO' | 'ATENCION'
+  id: number
+  descripcion: string
+  saldo: number
+}
+
+interface PagoPaciente {
+  idPago: number
+  fechaHora: string
+  monto: number
+  estado: string
+  concepto: string
+  folio: string | null
+}
+
+interface Finanzas {
+  pendientes: PendientePago[]
+  pagos: PagoPaciente[]
+}
+
+const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
 interface Formulario {
   rut: string
@@ -131,8 +147,6 @@ const ESTADO_CITA: Record<string, { label: string; color: 'default' | 'primary' 
   CANCELADA: { label: 'Cancelada', color: 'default' },
   NO_ASISTIO: { label: 'No asistió', color: 'error' },
 }
-
-/* ---------- Utilidades ---------- */
 
 function limpiarRut(rut: string): string {
   return rut.replace(/[.\-\s]/g, '').toUpperCase()
@@ -227,10 +241,6 @@ function Dato({ icono, etiqueta, valor }: { icono: ReactNode; etiqueta: string; 
   )
 }
 
-/* =========================================================
-   PÁGINA
-========================================================= */
-
 function Pacientes() {
   const navigate = useNavigate()
   const rol = getRol()
@@ -245,14 +255,13 @@ function Pacientes() {
   const [filtroEstado, setFiltroEstado] = useState<'TODOS' | 'ACTIVOS' | 'INACTIVOS'>('ACTIVOS')
   const [filtroCuenta, setFiltroCuenta] = useState<'TODOS' | 'CON' | 'SIN'>('TODOS')
 
-  // Ficha lateral
   const [detalle, setDetalle] = useState<Paciente | null>(null)
   const [citas, setCitas] = useState<CitaPaciente[]>([])
   const [cargandoCitas, setCargandoCitas] = useState(false)
-  // Evita mostrar citas de otro paciente si se cambia de ficha rápido
   const fichaActual = useRef<number | null>(null)
+  const [finanzas, setFinanzas] = useState<Finanzas | null>(null)
+  const [cargandoFinanzas, setCargandoFinanzas] = useState(false)
 
-  // Formulario
   const [dialogo, setDialogo] = useState(false)
   const [editando, setEditando] = useState<Paciente | null>(null)
   const [form, setForm] = useState<Formulario>(VACIO)
@@ -261,7 +270,6 @@ function Pacientes() {
   const [guardando, setGuardando] = useState(false)
   const [apoderadoManual, setApoderadoManual] = useState(false)
 
-  // Activar / desactivar
   const [cambioEstado, setCambioEstado] = useState<Paciente | null>(null)
   const [errorEstado, setErrorEstado] = useState('')
 
@@ -280,7 +288,6 @@ function Pacientes() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -302,6 +309,8 @@ function Pacientes() {
     })
   }, [pacientes, busqueda, filtroEstado, filtroCuenta])
 
+  const pagina = usePaginacion(filtrados, `${busqueda}|${filtroEstado}|${filtroCuenta}`)
+
   const resumen = useMemo(() => ({
     activos: pacientes.filter((p) => p.activo).length,
     conCuenta: pacientes.filter((p) => p.tieneCuenta).length,
@@ -309,13 +318,28 @@ function Pacientes() {
     conProximaCita: pacientes.filter((p) => p.proximaCita).length,
   }), [pacientes])
 
-  /* ---------- Ficha ---------- */
+  const cargarFinanzas = async (idPaciente: number) => {
+    setFinanzas(null)
+    setCargandoFinanzas(true)
+    try {
+      const [pendientes, pagos] = await Promise.all([
+        apiGet<PendientePago[]>(`/api/pagos/pendientes?idPaciente=${idPaciente}`),
+        apiGet<PagoPaciente[]>(`/api/pagos?idPaciente=${idPaciente}`),
+      ])
+      if (fichaActual.current === idPaciente) setFinanzas({ pendientes, pagos })
+    } catch {
+      if (fichaActual.current === idPaciente) setFinanzas(null)
+    } finally {
+      if (fichaActual.current === idPaciente) setCargandoFinanzas(false)
+    }
+  }
 
   const abrirDetalle = async (paciente: Paciente) => {
     fichaActual.current = paciente.idPaciente
     setDetalle(paciente)
     setCitas([])
     setCargandoCitas(true)
+    if (puedeEditar) void cargarFinanzas(paciente.idPaciente)
     try {
       const lista = await apiGet<CitaPaciente[]>(`/api/citas?idPaciente=${paciente.idPaciente}`)
       if (fichaActual.current === paciente.idPaciente) setCitas(lista)
@@ -325,8 +349,6 @@ function Pacientes() {
       if (fichaActual.current === paciente.idPaciente) setCargandoCitas(false)
     }
   }
-
-  /* ---------- Formulario ---------- */
 
   const abrirNuevo = () => {
     setEditando(null)
@@ -423,10 +445,6 @@ function Pacientes() {
   const esMenor = edadForm !== null && edadForm < 18
   const mostrarApoderado = esMenor || apoderadoManual || Boolean(form.apoderadoNombre || form.apoderadoRut || form.apoderadoTelefono)
 
-  /* =========================================================
-     RENDER
-  ========================================================= */
-
   return (
     <Box>
       <EncabezadoPagina
@@ -511,7 +529,7 @@ function Pacientes() {
                 </TableRow>
               )}
 
-              {!cargando && filtrados.map((p) => (
+              {!cargando && pagina.visibles.map((p) => (
                 <TableRow key={p.idPaciente} hover sx={{ cursor: 'pointer', opacity: p.activo ? 1 : 0.6 }} onClick={() => void abrirDetalle(p)}>
                   <TableCell>
                     <Stack direction="row" spacing={1.5} sx={{ alignItems: 'center' }}>
@@ -561,9 +579,9 @@ function Pacientes() {
             </TableBody>
           </Table>
         </TableContainer>
+        <PaginacionTabla {...pagina.props} />
       </Card>
 
-      {/* ===== Ficha lateral ===== */}
       <Drawer anchor="right" open={detalle !== null} onClose={() => setDetalle(null)} slotProps={{ paper: { sx: { width: { xs: '100%', sm: 460 } } } }}>
         {detalle && (
           <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
@@ -596,6 +614,59 @@ function Pacientes() {
                   <Dato icono={<FamilyRestroomOutlinedIcon fontSize="small" />} etiqueta="Nombre" valor={detalle.apoderadoNombre} />
                   <Dato icono={<VerifiedUserOutlinedIcon fontSize="small" />} etiqueta="RUT" valor={detalle.apoderadoRut} />
                   <Dato icono={<PhoneOutlinedIcon fontSize="small" />} etiqueta="Teléfono" valor={detalle.apoderadoTelefono} />
+                </>
+              )}
+
+              {puedeEditar && (
+                <>
+                  <Divider sx={{ my: 2 }} />
+                  <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+                    <Typography variant="subtitle2" color="text.secondary">Resumen financiero</Typography>
+                    {finanzas && finanzas.pendientes.length > 0 && (
+                      <Button size="small" startIcon={<PaymentsOutlinedIcon />} onClick={() => navigate(`/gestion/pagos?idPaciente=${detalle.idPaciente}`)}>
+                        Registrar pago
+                      </Button>
+                    )}
+                  </Stack>
+                  {cargandoFinanzas && <Skeleton variant="rounded" height={86} />}
+                  {!cargandoFinanzas && !finanzas && (
+                    <Typography variant="body2" color="text.secondary">No fue posible cargar los pagos del paciente.</Typography>
+                  )}
+                  {!cargandoFinanzas && finanzas && (() => {
+                    const saldo = finanzas.pendientes.reduce((t, x) => t + Number(x.saldo), 0)
+                    const validos = finanzas.pagos.filter((x) => x.estado === 'PAGADO')
+                    const pagado = validos.reduce((t, x) => t + Number(x.monto), 0)
+                    const ultimo = validos[0]
+                    return (
+                      <>
+                        <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
+                          <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: saldo > 0 ? '#fff7ed' : '#ecfdf5' }}>
+                            <Typography variant="caption" sx={{ fontWeight: 700, color: saldo > 0 ? '#c2410c' : '#047857' }}>Saldo por pagar</Typography>
+                            <Typography sx={{ fontWeight: 800, fontSize: '1.15rem', color: saldo > 0 ? '#9a3412' : '#065f46' }}>{pesos.format(saldo)}</Typography>
+                          </Box>
+                          <Box sx={{ p: 1.5, borderRadius: 2.5, bgcolor: '#f5f7fb' }}>
+                            <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>Total pagado</Typography>
+                            <Typography sx={{ fontWeight: 800, fontSize: '1.15rem' }}>{pesos.format(pagado)}</Typography>
+                          </Box>
+                        </Box>
+                        <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 1 }}>
+                          {ultimo
+                            ? `Último pago: ${pesos.format(Number(ultimo.monto))} el ${fechaCorta(ultimo.fechaHora.slice(0, 10))}${ultimo.folio ? ` · ${ultimo.folio}` : ''}`
+                            : 'Sin pagos registrados'}
+                        </Typography>
+                        {finanzas.pendientes.length > 0 && (
+                          <Stack spacing={0.75} sx={{ mt: 1.25 }}>
+                            {finanzas.pendientes.map((x) => (
+                              <Stack key={`${x.tipo}-${x.id}`} direction="row" sx={{ justifyContent: 'space-between', gap: 1, px: 1.25, py: 0.75, borderRadius: 2, border: '1px solid', borderColor: 'divider' }}>
+                                <Typography variant="body2" noWrap sx={{ minWidth: 0 }}>{x.descripcion}</Typography>
+                                <Typography variant="body2" sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>{pesos.format(Number(x.saldo))}</Typography>
+                              </Stack>
+                            ))}
+                          </Stack>
+                        )}
+                      </>
+                    )
+                  })()}
                 </>
               )}
 
@@ -659,7 +730,6 @@ function Pacientes() {
         )}
       </Drawer>
 
-      {/* ===== Formulario ===== */}
       <Dialog open={dialogo} onClose={alCerrar(() => setDialogo(false), { bloqueado: guardando })} fullWidth maxWidth="md">
         <Box component="form" onSubmit={guardar} noValidate>
           <DialogTitle sx={{ fontWeight: 800 }}>{creando ? 'Nuevo paciente' : 'Editar paciente'}</DialogTitle>
@@ -738,7 +808,6 @@ function Pacientes() {
         </Box>
       </Dialog>
 
-      {/* ===== Activar / desactivar ===== */}
       <Dialog open={cambioEstado !== null} onClose={alCerrar(() => setCambioEstado(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>{cambioEstado?.activo ? 'Desactivar paciente' : 'Activar paciente'}</DialogTitle>
         <DialogContent>

@@ -19,16 +19,7 @@ import SaveOutlinedIcon from '@mui/icons-material/SaveOutlined'
 import LockResetOutlinedIcon from '@mui/icons-material/LockResetOutlined'
 
 import { apiGet, apiPut, getUsuarioSesion, mensajeError } from '../services/api'
-
-/* =========================================================
-   MI PERFIL (portal del paciente)
-   - Datos de contacto (teléfono, correo, dirección).
-   - Cambio de contraseña.
-   - Preferencias de notificación con consentimiento
-     (tabla preferencia_notificacion).
-========================================================= */
-
-const GRADIENT = 'linear-gradient(135deg, #2563eb 0%, #22d3ee 100%)'
+import { GRADIENTE } from '../tema/tema'
 
 interface Perfil {
   rut: string
@@ -93,7 +84,6 @@ function MiPerfil() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -104,7 +94,6 @@ function MiPerfil() {
     try {
       const p = await apiPut<Perfil>('/api/portal/perfil', { telefono: telefono.trim() || null, correo: correo.trim(), direccion: direccion.trim() || null })
       aplicar(p)
-      // Mantiene el correo de la sesión al día
       const sesion = getUsuarioSesion()
       localStorage.setItem('dentalsys_usuario', JSON.stringify({ ...sesion, correo: p.correo }))
       setAviso('Datos actualizados.')
@@ -158,7 +147,6 @@ function MiPerfil() {
 
       {perfil && (
         <>
-          {/* ===== Datos ===== */}
           <Card sx={{ p: { xs: 2.5, sm: 3.5 }, boxShadow: '0 40px 80px -50px rgba(11,18,32,.45)' }}>
             <Typography variant="h6">Mis datos</Typography>
             <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>
@@ -173,13 +161,12 @@ function MiPerfil() {
               <Grid size={{ xs: 12 }}><TextField label="Dirección" value={direccion} onChange={(e) => setDireccion(e.target.value)} slotProps={{ htmlInput: { maxLength: 200 } }} /></Grid>
             </Grid>
             {errorDatos && <Alert severity="error" sx={{ mt: 2 }}>{errorDatos}</Alert>}
-            <Button variant="contained" startIcon={<SaveOutlinedIcon />} onClick={() => void guardarDatos()} disabled={guardandoDatos} sx={{ mt: 2.5, background: GRADIENT }}>
+            <Button variant="contained" startIcon={<SaveOutlinedIcon />} onClick={() => void guardarDatos()} disabled={guardandoDatos} sx={{ mt: 2.5, background: GRADIENTE }}>
               {guardandoDatos ? <CircularProgress size={20} color="inherit" /> : 'Guardar datos'}
             </Button>
           </Card>
 
           <Grid container spacing={3}>
-            {/* ===== Notificaciones ===== */}
             <Grid size={{ xs: 12, md: 6 }}>
               <Card sx={{ p: { xs: 2.5, sm: 3.5 }, height: '100%' }}>
                 <Typography variant="h6">Notificaciones</Typography>
@@ -208,7 +195,6 @@ function MiPerfil() {
               </Card>
             </Grid>
 
-            {/* ===== Contraseña ===== */}
             <Grid size={{ xs: 12, md: 6 }}>
               <Card sx={{ p: { xs: 2.5, sm: 3.5 }, height: '100%' }}>
                 <Typography variant="h6">Contraseña</Typography>

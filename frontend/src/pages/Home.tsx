@@ -1,16 +1,13 @@
-import { useEffect, useRef, useState } from 'react'
-import type { ReactNode } from 'react'
+import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { keyframes } from '@emotion/react'
-import '@fontsource-variable/plus-jakarta-sans'
 
 import {
   Accordion, AccordionDetails, AccordionSummary, AppBar, Box, Button, Card,
   Container, Divider, Drawer, Grid, IconButton, List, ListItemButton, ListItemText,
-  Toolbar, Typography, useMediaQuery, useScrollTrigger,
+  Toolbar, Typography, useScrollTrigger,
 } from '@mui/material'
-import { ThemeProvider, createTheme } from '@mui/material/styles'
-import type { SxProps, Theme } from '@mui/material/styles'
+import { ThemeProvider } from '@mui/material/styles'
 import type { SvgIconComponent } from '@mui/icons-material'
 
 import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
@@ -25,6 +22,10 @@ import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutl
 import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
 import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
 import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined'
+import ChildCareOutlinedIcon from '@mui/icons-material/ChildCareOutlined'
+import AutoFixHighOutlinedIcon from '@mui/icons-material/AutoFixHighOutlined'
+import HealingOutlinedIcon from '@mui/icons-material/HealingOutlined'
+import PhoneOutlinedIcon from '@mui/icons-material/PhoneOutlined'
 import MenuRoundedIcon from '@mui/icons-material/MenuRounded'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
@@ -33,99 +34,39 @@ import RemoveRoundedIcon from '@mui/icons-material/RemoveRounded'
 import TaskAltOutlinedIcon from '@mui/icons-material/TaskAltOutlined'
 import TouchAppOutlinedIcon from '@mui/icons-material/TouchAppOutlined'
 
-/* =========================================================
-   COLORES Y TEMA (solo afectan a esta página)
-   Azul profundo + cian, en línea con el azul del login.
-========================================================= */
-
-const C = {
-  navy: '#0a1628',
-  navy2: '#10264a',
-  blue: '#2563eb',
-  blueDark: '#1d4ed8',
-  blueLight: '#60a5fa',
-  cyan: '#22d3ee',
-  ink: '#0b1220',
-  muted: '#526077',
-  line: '#e6eaf2',
-  surface: '#f5f7fb',
-  tint: '#eef4ff',
-  tintStrong: '#dbe7ff',
-}
-
-const GRADIENT = `linear-gradient(135deg, ${C.blue} 0%, ${C.cyan} 100%)`
-const GRADIENT_TEXT = {
-  background: `linear-gradient(90deg, ${C.blueLight}, ${C.cyan})`,
-  WebkitBackgroundClip: 'text',
-  backgroundClip: 'text',
-  color: 'transparent',
-}
-
-const theme = createTheme({
-  palette: {
-    primary: { main: C.blue, dark: C.blueDark, light: C.blueLight },
-    secondary: { main: C.cyan },
-    text: { primary: C.ink, secondary: C.muted },
-    divider: C.line,
-  },
-  shape: { borderRadius: 12 },
-  typography: {
-    fontFamily: '"Plus Jakarta Sans Variable", system-ui, "Segoe UI", Roboto, sans-serif',
-    h1: { fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 1.05 },
-    h2: { fontWeight: 800, letterSpacing: '-0.025em', lineHeight: 1.15 },
-    h6: { fontWeight: 700, letterSpacing: '-0.01em' },
-    overline: { fontWeight: 700, letterSpacing: '0.16em' },
-    button: { textTransform: 'none', fontWeight: 600 },
-  },
-  components: {
-    MuiButton: {
-      defaultProps: { disableElevation: true },
-      styleOverrides: { root: { borderRadius: 999 }, sizeLarge: { padding: '13px 28px', fontSize: '1rem' } },
-    },
-    MuiCard: {
-      defaultProps: { elevation: 0 },
-      styleOverrides: { root: { border: `1px solid ${C.line}`, borderRadius: 20 } },
-    },
-    MuiAccordion: {
-      defaultProps: { elevation: 0, disableGutters: true },
-      styleOverrides: {
-        root: {
-          border: `1px solid ${C.line}`, borderRadius: 16, overflow: 'hidden',
-          '&::before': { display: 'none' }, '&:not(:last-of-type)': { marginBottom: 12 },
-          '&.Mui-expanded': { borderColor: C.tintStrong, boxShadow: '0 16px 40px -28px rgba(37,99,235,.45)' },
-        },
-      },
-    },
-  },
-})
-
-/* =========================================================
-   CONTENIDO
-   Basado solo en lo definido en el proyecto (documento de
-   herramientas, base de datos y la página original).
-========================================================= */
+import { apiGet } from '../services/api'
+import Logo from '../components/marca/Logo'
+import { COLORES, FONDO_OSCURO, GRADIENTE, GRADIENTE_TEXTO, temaPublico } from '../tema/tema'
+import { IconBadge, Reveal, Section, SectionTitle } from '../components/publico/bloques'
+import { SeccionEquipo, SeccionSucursales } from '../components/publico/Sucursales'
+import { resumenHorario, scrollToId } from '../components/publico/clinica'
+import type { ClinicaPublica } from '../components/publico/clinica'
 
 type Item = { icon: SvgIconComponent; title: string; text: string }
 
 const NAV = [
   { id: 'servicios', label: 'Servicios' },
   { id: 'como-reservar', label: 'Cómo reservar' },
+  { id: 'sucursales', label: 'Sucursales' },
+  { id: 'equipo', label: 'Equipo' },
   { id: 'portal', label: 'Tu portal' },
   { id: 'preguntas', label: 'Preguntas' },
 ]
 
 const TRUST: Item[] = [
   { icon: EventAvailableOutlinedIcon, title: 'Reserva online', text: 'Con o sin cuenta' },
-  { icon: PlaceOutlinedIcon, title: '2 sucursales', text: 'Clínica Más Dent' },
+  { icon: PlaceOutlinedIcon, title: '2 sucursales', text: 'Centro y Tobalaba, Puente Alto' },
   { icon: DevicesOutlinedIcon, title: 'Acceso 24/7', text: 'Desde cualquier dispositivo' },
   { icon: LockOutlinedIcon, title: 'Acceso seguro', text: 'Solo tú ves tu información' },
 ]
 
-// Servicios de la página original
 const SERVICIOS: Item[] = [
-  { icon: HealthAndSafetyOutlinedIcon, title: 'Evaluación dental', text: 'Evaluaciones odontológicas para conocer tu estado de salud bucal.' },
-  { icon: CleaningServicesOutlinedIcon, title: 'Limpieza dental', text: 'Mantén una adecuada higiene y prevención de enfermedades dentales.' },
-  { icon: MedicalServicesOutlinedIcon, title: 'Tratamientos', text: 'Consulta y gestiona información relacionada con tus tratamientos.' },
+  { icon: HealthAndSafetyOutlinedIcon, title: 'Evaluación y urgencias', text: 'Examen completo, diagnóstico y plan de tratamiento. Atendemos urgencias de adultos y niños.' },
+  { icon: CleaningServicesOutlinedIcon, title: 'Limpieza y prevención', text: 'Destartraje, pulido, flúor barniz y sellantes para mantener tus dientes sanos.' },
+  { icon: MedicalServicesOutlinedIcon, title: 'Restauraciones y coronas', text: 'Resinas del color de tus dientes, coronas de porcelana y carillas.' },
+  { icon: HealingOutlinedIcon, title: 'Endodoncia', text: 'Tratamientos de conducto en piezas anteriores, premolares y molares.' },
+  { icon: AutoFixHighOutlinedIcon, title: 'Ortodoncia', text: 'Brackets metálicos o estéticos, controles mensuales y contención.' },
+  { icon: ChildCareOutlinedIcon, title: 'Odontopediatría', text: 'Atención para niños y adolescentes, con controles y tratamientos pensados para ellos.' },
 ]
 
 const PASOS: Item[] = [
@@ -134,7 +75,6 @@ const PASOS: Item[] = [
   { icon: TaskAltOutlinedIcon, title: 'Confirma tu reserva', text: 'Ingresa tu RUT y tus datos de contacto.' },
 ]
 
-// Lo que el paciente ve en su portal: horas, atenciones, presupuestos y pagos
 const PORTAL: Item[] = [
   { icon: CalendarMonthOutlinedIcon, title: 'Mis horas', text: 'Revisa tus horas agendadas.' },
   { icon: HistoryOutlinedIcon, title: 'Mis atenciones', text: 'Consulta el historial de tus atenciones.' },
@@ -153,13 +93,10 @@ const COMPARATIVA: [string, boolean, boolean][] = [
 const PREGUNTAS = [
   ['¿Necesito una cuenta para reservar una hora?', 'No. Puedes reservar con tu RUT y tus datos de contacto. Con una cuenta, además puedes ver tus horas, atenciones, presupuestos y pagos.'],
   ['¿Cómo creo mi cuenta?', 'Desde "Crear cuenta". Si ya eres paciente de la clínica, usa tu RUT y la fecha de nacimiento que tienes registrada, así tu cuenta queda unida a tu historial.'],
-  ['¿Qué puedo hacer en el portal del paciente?', 'Revisar tus horas agendadas, el historial de tus atenciones, tus presupuestos y tus pagos.'],
+  ['¿Qué puedo hacer en el portal del paciente?', 'Revisar tus horas agendadas, el historial de tus atenciones con tu odontograma, tus presupuestos y tus pagos.'],
+  ['¿Puedo atenderme en cualquiera de las dos sucursales?', 'Sí. Tu ficha clínica es una sola para Más Dent Centro y Más Dent Tobalaba, así que tu historial te acompaña en ambas sedes.'],
   ['¿Mis datos están protegidos?', 'Sí. El portal requiere iniciar sesión y cada paciente solo puede ver su propia información.'],
 ]
-
-/* =========================================================
-   ANIMACIONES Y UTILIDADES
-========================================================= */
 
 const float = keyframes`0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); }`
 const pulse = keyframes`
@@ -169,138 +106,41 @@ const pulse = keyframes`
 `
 const glow = keyframes`0%, 100% { opacity: .55; transform: scale(1); } 50% { opacity: .8; transform: scale(1.08); }`
 
-function scrollToId(id: string) {
-  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches
-  document.getElementById(id)?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth' })
-}
-
-/** Aparece con un fundido suave cuando entra en pantalla. */
-function Reveal({ children, delay = 0, sx }: { children: ReactNode; delay?: number; sx?: SxProps<Theme> }) {
-  const ref = useRef<HTMLDivElement>(null)
-  const reduce = useMediaQuery('(prefers-reduced-motion: reduce)')
-  const [visible, setVisible] = useState(false)
-
-  useEffect(() => {
-    const node = ref.current
-    if (!node || reduce) return
-    const observer = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting) { setVisible(true); observer.disconnect() }
-    }, { threshold: 0.15 })
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [reduce])
-
-  const shown = visible || reduce
-  return (
-    <Box
-      ref={ref}
-      sx={[
-        {
-          opacity: shown ? 1 : 0,
-          transform: shown ? 'none' : 'translateY(28px)',
-          transition: `opacity .8s ease ${delay}ms, transform .8s cubic-bezier(.2,.7,.2,1) ${delay}ms`,
-        },
-        ...(Array.isArray(sx) ? sx : [sx]),
-      ]}
-    >
-      {children}
-    </Box>
-  )
-}
-
-/** Cuadro con un ícono dentro. */
-function IconBadge({ icon: Icon, size = 52, className, dark = false }: { icon: SvgIconComponent; size?: number; className?: string; dark?: boolean }) {
-  return (
-    <Box
-      className={className}
-      sx={{
-        width: size, height: size, flexShrink: 0, borderRadius: 3.5, display: 'grid', placeItems: 'center',
-        bgcolor: dark ? 'rgba(255,255,255,.08)' : C.tint,
-        color: dark ? C.cyan : 'primary.main',
-        border: dark ? '1px solid rgba(255,255,255,.12)' : 'none',
-        transition: 'background .3s, color .3s',
-      }}
-    >
-      <Icon fontSize={size < 50 ? 'small' : 'medium'} />
-    </Box>
-  )
-}
-
-/** Bloque de página con fondo y espaciado comunes. */
-function Section({ id, tone = '#ffffff', children }: { id?: string; tone?: string; children: ReactNode }) {
-  return (
-    <Box component="section" id={id} sx={{ py: { xs: 9, md: 13 }, bgcolor: tone, scrollMarginTop: 64 }}>
-      <Container maxWidth="lg">{children}</Container>
-    </Box>
-  )
-}
-
-function SectionTitle({ overline, title, subtitle, left = false }: { overline: string; title: string; subtitle?: string; left?: boolean }) {
-  return (
-    <Reveal sx={{ textAlign: left ? 'left' : 'center', maxWidth: left ? 'none' : 680, mx: left ? 0 : 'auto', mb: { xs: 5, md: 7 } }}>
-      <Typography
-        variant="overline"
-        sx={{ display: 'inline-block', color: 'primary.main', bgcolor: C.tint, px: 1.5, py: 0.25, borderRadius: 999 }}
-      >
-        {overline}
-      </Typography>
-      <Typography variant="h2" sx={{ mt: 2, fontSize: { xs: '2rem', md: '2.75rem' } }}>{title}</Typography>
-      {subtitle && (
-        <Typography sx={{ mt: 2, color: 'text.secondary', fontSize: '1.08rem', lineHeight: 1.7 }}>{subtitle}</Typography>
-      )}
-    </Reveal>
-  )
-}
-
-function Logo({ dark = false, onClick }: { dark?: boolean; onClick?: () => void }) {
-  return (
-    <Box onClick={onClick} sx={{ display: 'flex', alignItems: 'center', gap: 1.5, cursor: onClick ? 'pointer' : 'default' }}>
-      <Box
-        sx={{
-          width: 40, height: 40, borderRadius: 3, display: 'grid', placeItems: 'center', color: '#fff',
-          background: GRADIENT, boxShadow: '0 8px 24px -8px rgba(37,99,235,.7)',
-        }}
-      >
-        <MedicalServicesOutlinedIcon sx={{ fontSize: 22 }} />
-      </Box>
-      <Box>
-        <Typography sx={{ fontWeight: 800, fontSize: '1.15rem', lineHeight: 1.2, color: dark ? '#fff' : 'text.primary', transition: 'color .3s' }}>
-          Más Dent
-        </Typography>
-        <Typography variant="caption" sx={{ color: dark ? 'rgba(255,255,255,.6)' : 'text.secondary', transition: 'color .3s' }}>
-          Portal de pacientes · DentalSys
-        </Typography>
-      </Box>
-    </Box>
-  )
-}
-
-/* =========================================================
-   PÁGINA
-========================================================= */
-
 function Home() {
   const navigate = useNavigate()
+  const [clinica, setClinica] = useState<ClinicaPublica | null>(null)
+  const [cargando, setCargando] = useState(true)
+
+  useEffect(() => {
+    let activo = true
+    apiGet<ClinicaPublica>('/api/clinica')
+      .then((datos) => { if (activo) setClinica(datos) })
+      .catch(() => { if (activo) setClinica(null) })
+      .finally(() => { if (activo) setCargando(false) })
+    return () => { activo = false }
+  }, [])
 
   const handleLogin = () => navigate('/login')
-  // "Reservar" lleva a la reserva de hora (con o sin sesión)
   const handleReservar = () => navigate('/reservar')
+  const reservarCon = (parametros: string) => navigate(`/reservar?${parametros}`)
   const handleRegistro = () => navigate('/registro')
 
   return (
-    <ThemeProvider theme={theme}>
-      <Box sx={{ color: 'text.primary', fontFamily: theme.typography.fontFamily }}>
+    <ThemeProvider theme={temaPublico}>
+      <Box sx={{ color: 'text.primary' }}>
         <Navbar onLogin={handleLogin} onReservar={handleReservar} onRegistro={handleRegistro} />
         <Box component="main">
           <Hero onLogin={handleLogin} onReservar={handleReservar} />
           <TrustBar />
           <Servicios />
           <ComoReservar />
+          <SeccionSucursales clinica={clinica} cargando={cargando} onReservar={reservarCon} />
+          <SeccionEquipo clinica={clinica} cargando={cargando} onReservar={reservarCon} />
           <PortalPaciente onLogin={handleLogin} onRegistro={handleRegistro} />
           <Preguntas />
           <LlamadoFinal onLogin={handleLogin} onReservar={handleReservar} />
         </Box>
-        <Footer onLogin={handleLogin} onReservar={handleReservar} onRegistro={handleRegistro} />
+        <Footer clinica={clinica} onLogin={handleLogin} onReservar={handleReservar} onRegistro={handleRegistro} />
       </Box>
     </ThemeProvider>
   )
@@ -308,12 +148,10 @@ function Home() {
 
 type Actions = { onLogin: () => void; onReservar: () => void }
 
-/* ---------- MENÚ SUPERIOR ---------- */
-
 function Navbar({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () => void }) {
   const scrolled = useScrollTrigger({ disableHysteresis: true, threshold: 8 })
   const [open, setOpen] = useState(false)
-  const onDark = !scrolled // arriba de todo el menú está sobre el hero oscuro
+  const onDark = !scrolled
 
   const go = (id: string) => { setOpen(false); scrollToId(id) }
 
@@ -326,25 +164,25 @@ function Navbar({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () 
           color: onDark ? '#fff' : 'text.primary',
           bgcolor: scrolled ? 'rgba(255,255,255,.88)' : 'transparent',
           backdropFilter: scrolled ? 'saturate(180%) blur(16px)' : 'none',
-          borderBottom: `1px solid ${scrolled ? C.line : 'transparent'}`,
+          borderBottom: `1px solid ${scrolled ? COLORES.line : 'transparent'}`,
           transition: 'background-color .3s, border-color .3s, color .3s',
         }}
       >
         <Container maxWidth="lg">
           <Toolbar disableGutters sx={{ minHeight: { xs: 64, md: 76 }, gap: 2 }}>
-            <Logo dark={onDark} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
+            <Logo oscuro={onDark} onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })} />
             <Box sx={{ flexGrow: 1 }} />
 
-            <Box component="nav" sx={{ display: { xs: 'none', md: 'flex' }, gap: 0.5 }}>
+            <Box component="nav" sx={{ display: { xs: 'none', lg: 'flex' }, gap: 0.25 }}>
               {NAV.map((link) => (
                 <Button
                   key={link.id}
                   onClick={() => go(link.id)}
                   sx={{
-                    position: 'relative', color: onDark ? 'rgba(255,255,255,.75)' : 'text.secondary', fontWeight: 500, px: 1.75,
+                    position: 'relative', color: onDark ? 'rgba(255,255,255,.75)' : 'text.secondary', fontWeight: 500, px: 1.5,
                     '&::after': {
                       content: '""', position: 'absolute', left: 14, right: 14, bottom: 6, height: 2, borderRadius: 1,
-                      background: GRADIENT, transform: 'scaleX(0)', transformOrigin: 'left', transition: 'transform .25s',
+                      background: GRADIENTE, transform: 'scaleX(0)', transformOrigin: 'left', transition: 'transform .25s',
                     },
                     '&:hover': { color: onDark ? '#fff' : 'text.primary', bgcolor: 'transparent' },
                     '&:hover::after': { transform: 'scaleX(1)' },
@@ -361,18 +199,17 @@ function Navbar({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () 
             <Button
               variant="contained"
               onClick={onReservar}
-              sx={{ display: { xs: 'none', sm: 'inline-flex' }, px: 2.75, background: GRADIENT, boxShadow: '0 10px 24px -10px rgba(37,99,235,.8)' }}
+              sx={{ display: { xs: 'none', sm: 'inline-flex' }, px: 2.75, background: GRADIENTE, boxShadow: '0 10px 24px -10px rgba(37,99,235,.8)' }}
             >
               Reservar hora
             </Button>
-            <IconButton aria-label="Abrir menú" onClick={() => setOpen(true)} sx={{ display: { md: 'none' }, color: 'inherit' }}>
+            <IconButton aria-label="Abrir menú" onClick={() => setOpen(true)} sx={{ display: { lg: 'none' }, color: 'inherit' }}>
               <MenuRoundedIcon />
             </IconButton>
           </Toolbar>
         </Container>
       </AppBar>
 
-      {/* Menú lateral para celular */}
       <Drawer anchor="right" open={open} onClose={() => setOpen(false)} slotProps={{ paper: { sx: { width: 300, p: 2 } } }}>
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Logo />
@@ -387,7 +224,7 @@ function Navbar({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () 
         </List>
         <Divider sx={{ my: 2 }} />
         <Box sx={{ display: 'grid', gap: 1.5 }}>
-          <Button variant="contained" size="large" onClick={onReservar} sx={{ background: GRADIENT }}>Reservar hora</Button>
+          <Button variant="contained" size="large" onClick={onReservar} sx={{ background: GRADIENTE }}>Reservar hora</Button>
           <Button variant="outlined" size="large" onClick={onLogin}>Iniciar sesión</Button>
           <Button size="large" onClick={onRegistro}>Crear cuenta de paciente</Button>
         </Box>
@@ -395,8 +232,6 @@ function Navbar({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () 
     </>
   )
 }
-
-/* ---------- HERO (fondo oscuro) ---------- */
 
 function Hero({ onLogin, onReservar }: Actions) {
   return (
@@ -406,10 +241,9 @@ function Hero({ onLogin, onReservar }: Actions) {
       sx={{
         position: 'relative', overflow: 'hidden', color: '#fff',
         pt: { xs: 15, md: 22 }, pb: { xs: 12, md: 16 },
-        background: `linear-gradient(180deg, ${C.navy} 0%, ${C.navy2} 100%)`,
+        background: FONDO_OSCURO,
       }}
     >
-      {/* Cuadrícula sutil de fondo */}
       <Box
         aria-hidden
         sx={{
@@ -420,7 +254,6 @@ function Hero({ onLogin, onReservar }: Actions) {
           WebkitMaskImage: 'radial-gradient(ellipse at 50% 35%, #000 25%, transparent 75%)',
         }}
       />
-      {/* Luces de color */}
       <Box aria-hidden sx={{ position: 'absolute', top: -160, right: -120, width: 560, height: 560, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,.55), transparent 65%)', filter: 'blur(20px)', animation: `${glow} 9s ease-in-out infinite` }} />
       <Box aria-hidden sx={{ position: 'absolute', bottom: -220, left: -160, width: 520, height: 520, borderRadius: '50%', background: 'radial-gradient(circle, rgba(34,211,238,.28), transparent 65%)', filter: 'blur(20px)', animation: `${glow} 11s ease-in-out 2s infinite` }} />
 
@@ -435,7 +268,7 @@ function Hero({ onLogin, onReservar }: Actions) {
                   fontSize: '.875rem', fontWeight: 600, color: 'rgba(255,255,255,.85)',
                 }}
               >
-                <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: C.cyan, animation: `${pulse} 2s infinite` }} />
+                <Box sx={{ width: 8, height: 8, borderRadius: '50%', bgcolor: COLORES.cyan, animation: `${pulse} 2s infinite` }} />
                 Clínica Más Dent · Reserva online
               </Box>
             </Reveal>
@@ -443,7 +276,7 @@ function Hero({ onLogin, onReservar }: Actions) {
             <Reveal delay={100}>
               <Typography variant="h1" sx={{ mt: 3, fontSize: { xs: '2.6rem', sm: '3.4rem', md: '4.25rem' } }}>
                 Tu salud dental,
-                <Box component="span" sx={{ display: 'block', ...GRADIENT_TEXT }}>en buenas manos.</Box>
+                <Box component="span" sx={{ display: 'block', ...GRADIENTE_TEXTO }}>en buenas manos.</Box>
               </Typography>
             </Reveal>
 
@@ -462,7 +295,7 @@ function Hero({ onLogin, onReservar }: Actions) {
                   endIcon={<ArrowForwardRoundedIcon />}
                   onClick={onReservar}
                   sx={{
-                    background: GRADIENT, boxShadow: '0 16px 36px -12px rgba(37,99,235,.9)',
+                    background: GRADIENTE, boxShadow: '0 16px 36px -12px rgba(37,99,235,.9)',
                     '& .MuiButton-endIcon': { transition: 'transform .2s' },
                     '&:hover .MuiButton-endIcon': { transform: 'translateX(4px)' },
                   }}
@@ -490,7 +323,6 @@ function Hero({ onLogin, onReservar }: Actions) {
   )
 }
 
-/** Tarjeta de vidrio que resume lo que incluye el portal del paciente. */
 function TarjetaPortal() {
   return (
     <Box sx={{ position: 'relative', maxWidth: 420, mx: 'auto' }}>
@@ -502,7 +334,7 @@ function TarjetaPortal() {
           animation: `${float} 7s ease-in-out infinite`,
         }}
       >
-        <Typography variant="overline" sx={{ color: C.cyan }}>Tu portal de paciente</Typography>
+        <Typography variant="overline" sx={{ color: COLORES.cyan }}>Tu portal de paciente</Typography>
         <Typography variant="h6" sx={{ mt: 0.5, color: '#fff' }}>Todo en un solo lugar</Typography>
 
         <Box sx={{ mt: 3, display: 'grid', gap: 1.5 }}>
@@ -526,11 +358,10 @@ function TarjetaPortal() {
         </Box>
       </Box>
 
-      {/* Etiqueta flotante */}
       <Box
         sx={{
           position: 'absolute', left: { xs: 8, sm: -28 }, bottom: -22, display: 'flex', alignItems: 'center', gap: 1,
-          px: 2, py: 1.25, borderRadius: 999, bgcolor: '#fff', color: C.ink,
+          px: 2, py: 1.25, borderRadius: 999, bgcolor: '#fff', color: COLORES.ink,
           boxShadow: '0 20px 40px -16px rgba(0,0,0,.45)', animation: `${float} 7s ease-in-out 1.5s infinite`,
         }}
       >
@@ -541,11 +372,9 @@ function TarjetaPortal() {
   )
 }
 
-/* ---------- FRANJA DE BENEFICIOS ---------- */
-
 function TrustBar() {
   return (
-    <Box sx={{ borderBottom: `1px solid ${C.line}`, py: { xs: 4, md: 5 }, bgcolor: '#fff' }}>
+    <Box sx={{ borderBottom: `1px solid ${COLORES.line}`, py: { xs: 4, md: 5 }, bgcolor: '#fff' }}>
       <Container maxWidth="lg">
         <Grid container spacing={3}>
           {TRUST.map(({ icon, title, text }, i) => (
@@ -567,8 +396,6 @@ function TrustBar() {
   )
 }
 
-/* ---------- SERVICIOS ---------- */
-
 function Servicios() {
   return (
     <Section id="servicios">
@@ -585,14 +412,13 @@ function Servicios() {
                 sx={{
                   position: 'relative', overflow: 'hidden', height: '100%', p: 4,
                   transition: 'transform .35s, box-shadow .35s, border-color .35s',
-                  // Barra de color que aparece arriba al pasar el mouse
                   '&::before': {
                     content: '""', position: 'absolute', top: 0, left: 0, right: 0, height: 3,
-                    background: GRADIENT, transform: 'scaleX(0)', transformOrigin: 'left', transition: 'transform .35s',
+                    background: GRADIENTE, transform: 'scaleX(0)', transformOrigin: 'left', transition: 'transform .35s',
                   },
-                  '&:hover': { transform: 'translateY(-8px)', borderColor: C.tintStrong, boxShadow: '0 30px 60px -30px rgba(37,99,235,.35)' },
+                  '&:hover': { transform: 'translateY(-8px)', borderColor: COLORES.tintStrong, boxShadow: '0 30px 60px -30px rgba(37,99,235,.35)' },
                   '&:hover::before': { transform: 'scaleX(1)' },
-                  '&:hover .badge': { background: GRADIENT, color: '#fff' },
+                  '&:hover .badge': { background: GRADIENTE, color: '#fff' },
                 }}
               >
                 <IconBadge icon={icon} className="badge" />
@@ -607,11 +433,9 @@ function Servicios() {
   )
 }
 
-/* ---------- CÓMO RESERVAR ---------- */
-
 function ComoReservar() {
   return (
-    <Section id="como-reservar" tone={C.surface}>
+    <Section id="como-reservar" tone={COLORES.surface}>
       <SectionTitle
         overline="Cómo reservar"
         title="Tu hora lista en tres pasos"
@@ -624,25 +448,24 @@ function ComoReservar() {
               <Box
                 sx={{
                   position: 'relative', textAlign: 'center', px: 2,
-                  // Línea entre pasos (solo escritorio)
                   '&::after': i === PASOS.length - 1 ? undefined : {
                     content: '""', display: { xs: 'none', md: 'block' }, position: 'absolute', top: 38, height: 2,
                     left: 'calc(50% + 56px)', right: 'calc(-50% + 56px)',
-                    background: `linear-gradient(90deg, ${C.tintStrong}, ${C.blueLight}, ${C.tintStrong})`,
+                    background: `linear-gradient(90deg, ${COLORES.tintStrong}, ${COLORES.blueLight}, ${COLORES.tintStrong})`,
                   },
                 }}
               >
                 <Box
                   sx={{
                     position: 'relative', width: 76, height: 76, mx: 'auto', borderRadius: '50%', display: 'grid', placeItems: 'center',
-                    bgcolor: '#fff', color: 'primary.main', border: `1px solid ${C.line}`, boxShadow: '0 18px 36px -20px rgba(37,99,235,.55)',
+                    bgcolor: '#fff', color: 'primary.main', border: `1px solid ${COLORES.line}`, boxShadow: '0 18px 36px -20px rgba(37,99,235,.55)',
                   }}
                 >
                   <Icon sx={{ fontSize: 30 }} />
                   <Box
                     sx={{
                       position: 'absolute', top: -4, right: -4, width: 28, height: 28, borderRadius: '50%', display: 'grid',
-                      placeItems: 'center', background: GRADIENT, color: '#fff', fontSize: '.8rem', fontWeight: 800,
+                      placeItems: 'center', background: GRADIENTE, color: '#fff', fontSize: '.8rem', fontWeight: 800,
                       boxShadow: '0 6px 14px -4px rgba(37,99,235,.6)',
                     }}
                   >
@@ -660,8 +483,6 @@ function ComoReservar() {
   )
 }
 
-/* ---------- PORTAL DEL PACIENTE ---------- */
-
 function PortalPaciente({ onLogin, onRegistro }: { onLogin: () => void; onRegistro: () => void }) {
   return (
     <Section id="portal">
@@ -675,7 +496,7 @@ function PortalPaciente({ onLogin, onRegistro }: { onLogin: () => void; onRegist
           />
           <Reveal delay={150}>
             <Box sx={{ display: 'flex', gap: 1.5, flexWrap: 'wrap' }}>
-              <Button variant="contained" size="large" onClick={onLogin} sx={{ background: GRADIENT, boxShadow: '0 16px 36px -14px rgba(37,99,235,.8)' }}>
+              <Button variant="contained" size="large" onClick={onLogin} sx={{ background: GRADIENTE, boxShadow: '0 16px 36px -14px rgba(37,99,235,.8)' }}>
                 Ingresar a mi portal
               </Button>
               <Button variant="outlined" size="large" onClick={onRegistro}>
@@ -688,12 +509,12 @@ function PortalPaciente({ onLogin, onRegistro }: { onLogin: () => void; onRegist
         <Grid size={{ xs: 12, md: 7 }}>
           <Reveal delay={150}>
             <Card sx={{ p: { xs: 3, md: 4 }, boxShadow: '0 40px 80px -50px rgba(11,18,32,.45)' }}>
-              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 96px 96px', alignItems: 'end', pb: 2, borderBottom: `1px solid ${C.line}` }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 96px 96px', alignItems: 'end', pb: 2, borderBottom: `1px solid ${COLORES.line}` }}>
                 <Typography sx={{ fontWeight: 700, color: 'text.secondary' }}>Funciones</Typography>
                 <Typography variant="body2" sx={{ textAlign: 'center', fontWeight: 600, color: 'text.secondary' }}>Sin cuenta</Typography>
                 <Typography
                   variant="body2"
-                    sx={{ justifySelf: 'center', fontWeight: 700, color: '#fff', background: GRADIENT, px: 1.5, py: 0.5, borderRadius: 999, whiteSpace: 'nowrap' }}
+                    sx={{ justifySelf: 'center', fontWeight: 700, color: '#fff', background: GRADIENTE, px: 1.5, py: 0.5, borderRadius: 999, whiteSpace: 'nowrap' }}
                 >
                   Con cuenta
                 </Typography>
@@ -703,7 +524,7 @@ function PortalPaciente({ onLogin, onRegistro }: { onLogin: () => void; onRegist
                   key={label}
                   sx={{
                     display: 'grid', gridTemplateColumns: '1fr 96px 96px', alignItems: 'center', py: 2,
-                    borderBottom: `1px solid ${C.line}`, '&:last-of-type': { borderBottom: 'none', pb: 0 },
+                    borderBottom: `1px solid ${COLORES.line}`, '&:last-of-type': { borderBottom: 'none', pb: 0 },
                   }}
                 >
                   <Typography sx={{ fontWeight: 500 }}>{label}</Typography>
@@ -724,13 +545,11 @@ function PortalPaciente({ onLogin, onRegistro }: { onLogin: () => void; onRegist
   )
 }
 
-/* ---------- PREGUNTAS FRECUENTES ---------- */
-
 function Preguntas() {
   const [abierta, setAbierta] = useState<number | false>(0)
 
   return (
-    <Section id="preguntas" tone={C.surface}>
+    <Section id="preguntas" tone={COLORES.surface}>
       <SectionTitle overline="Preguntas frecuentes" title="Resolvemos tus dudas" />
       <Box sx={{ maxWidth: 780, mx: 'auto' }}>
         {PREGUNTAS.map(([pregunta, respuesta], i) => (
@@ -750,8 +569,6 @@ function Preguntas() {
   )
 }
 
-/* ---------- LLAMADO FINAL ---------- */
-
 function LlamadoFinal({ onLogin, onReservar }: Actions) {
   return (
     <Section>
@@ -759,20 +576,20 @@ function LlamadoFinal({ onLogin, onReservar }: Actions) {
         <Box
           sx={{
             position: 'relative', overflow: 'hidden', borderRadius: 7, px: { xs: 3, md: 8 }, py: { xs: 8, md: 10 },
-            textAlign: 'center', color: '#fff', background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navy2} 60%, ${C.blueDark} 100%)`,
+            textAlign: 'center', color: '#fff', background: `linear-gradient(135deg, ${COLORES.navy} 0%, ${COLORES.navy2} 60%, ${COLORES.blueDark} 100%)`,
           }}
         >
           <Box aria-hidden sx={{ position: 'absolute', top: -140, right: -100, width: 380, height: 380, borderRadius: '50%', background: 'radial-gradient(circle, rgba(34,211,238,.35), transparent 65%)', animation: `${glow} 9s ease-in-out infinite` }} />
           <Box aria-hidden sx={{ position: 'absolute', bottom: -160, left: -80, width: 340, height: 340, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,.45), transparent 65%)', animation: `${glow} 11s ease-in-out 2s infinite` }} />
 
           <Typography variant="h2" sx={{ position: 'relative', fontSize: { xs: '2rem', md: '3rem' } }}>
-            ¿Agendamos tu <Box component="span" sx={GRADIENT_TEXT}>próxima atención</Box>?
+            ¿Agendamos tu <Box component="span" sx={GRADIENTE_TEXTO}>próxima atención</Box>?
           </Typography>
           <Typography sx={{ position: 'relative', mt: 2, mx: 'auto', maxWidth: 520, color: 'rgba(255,255,255,.72)', fontSize: '1.1rem' }}>
             Reserva tu hora en pocos pasos.
           </Typography>
           <Box sx={{ position: 'relative', mt: 5, display: 'flex', gap: 2, justifyContent: 'center', flexWrap: 'wrap' }}>
-            <Button size="large" variant="contained" onClick={onReservar} sx={{ background: GRADIENT, boxShadow: '0 16px 36px -12px rgba(34,211,238,.6)' }}>
+            <Button size="large" variant="contained" onClick={onReservar} sx={{ background: GRADIENTE, boxShadow: '0 16px 36px -12px rgba(34,211,238,.6)' }}>
               Reservar hora
             </Button>
             <Button
@@ -790,9 +607,7 @@ function LlamadoFinal({ onLogin, onReservar }: Actions) {
   )
 }
 
-/* ---------- FOOTER ---------- */
-
-function Footer({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () => void }) {
+function Footer({ clinica, onLogin, onReservar, onRegistro }: Actions & { onRegistro: () => void; clinica: ClinicaPublica | null }) {
   const linkSx = {
     justifyContent: 'flex-start', color: 'rgba(255,255,255,.65)', px: 0, py: 0.5, minWidth: 0, fontWeight: 400,
     '&:hover': { color: '#fff', bgcolor: 'transparent' },
@@ -803,18 +618,43 @@ function Footer({ onLogin, onReservar, onRegistro }: Actions & { onRegistro: () 
   ]
 
   return (
-    <Box component="footer" sx={{ bgcolor: C.navy, color: '#fff', pt: 9, pb: 4 }}>
+    <Box component="footer" sx={{ bgcolor: COLORES.navy, color: '#fff', pt: 9, pb: 4 }}>
       <Container maxWidth="lg">
         <Grid container spacing={5}>
-          <Grid size={{ xs: 12, md: 6 }}>
-            <Logo dark />
-            <Typography sx={{ mt: 2.5, color: 'rgba(255,255,255,.6)', lineHeight: 1.7, maxWidth: 380 }}>
-              Sistema web de gestión odontológica para Clínica Más Dent.
+          <Grid size={{ xs: 12, md: 4 }}>
+            <Logo oscuro subtitulo="Clínica dental · Puente Alto" />
+            <Typography sx={{ mt: 2.5, color: 'rgba(255,255,255,.6)', lineHeight: 1.7, maxWidth: 360 }}>
+              Atención odontológica integral en dos sucursales de Puente Alto, con reserva online y portal de pacientes.
             </Typography>
           </Grid>
 
+          <Grid size={{ xs: 12, sm: 6, md: 4 }}>
+            <Typography sx={{ fontWeight: 700, mb: 1.5 }}>Sucursales</Typography>
+            <Box sx={{ display: 'grid', gap: 2 }}>
+              {(clinica?.sucursales ?? []).map((s) => (
+                <Box key={s.idSucursal}>
+                  <Typography sx={{ fontWeight: 700, fontSize: '0.92rem' }}>{s.nombre}</Typography>
+                  <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                    <PlaceOutlinedIcon sx={{ fontSize: 16 }} />{s.direccion}
+                  </Typography>
+                  {s.telefono && (
+                    <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.6)', display: 'flex', alignItems: 'center', gap: 0.75 }}>
+                      <PhoneOutlinedIcon sx={{ fontSize: 16 }} />{s.telefono}
+                    </Typography>
+                  )}
+                  {s.horario.length > 0 && (
+                    <Typography variant="caption" sx={{ color: 'rgba(255,255,255,.45)' }}>{resumenHorario(s.horario).join(' · ')}</Typography>
+                  )}
+                </Box>
+              ))}
+              {!clinica && (
+                <Typography variant="body2" sx={{ color: 'rgba(255,255,255,.6)' }}>Más Dent Centro y Más Dent Tobalaba, Puente Alto.</Typography>
+              )}
+            </Box>
+          </Grid>
+
           {columnas.map(([titulo, links]) => (
-            <Grid key={titulo} size={{ xs: 6, md: 3 }}>
+            <Grid key={titulo} size={{ xs: 6, sm: 3, md: 2 }}>
               <Typography sx={{ fontWeight: 700, mb: 1.5 }}>{titulo}</Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start' }}>
                 {links.map(([label, onClick]) => (

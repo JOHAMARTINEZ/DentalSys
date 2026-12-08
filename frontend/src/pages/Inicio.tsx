@@ -21,9 +21,9 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined'
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined'
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
-import MedicalInformationOutlinedIcon from '@mui/icons-material/MedicalInformationOutlined'
 import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 import PendingActionsOutlinedIcon from '@mui/icons-material/PendingActionsOutlined'
 import PeopleAltOutlinedIcon from '@mui/icons-material/PeopleAltOutlined'
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
@@ -34,26 +34,9 @@ import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined'
 import { apiGet, getRol, getUsuarioSesion, mensajeError } from '../services/api'
 import type { Rol } from '../services/api'
 import { temaDeRol } from '../components/layout/temaRol'
-
-/* =========================================================
-   INICIO DEL PORTAL DE GESTIÓN
-   Todos los números vienen de GET /api/dashboard/resumen
-   (calculados desde la base de datos, nada inventado).
-   Cada rol tiene su propio panel:
-   - Odontólogo: próximo paciente y avance de su jornada.
-   - Recepción: citas del día por estado y tareas pendientes.
-   - Administración: actividad del día, carga por odontólogo
-     y accesos de control.
-========================================================= */
+import { COLORES } from '../tema/tema'
 
 type RolGestion = Exclude<Rol, 'PACIENTE'>
-
-const C = {
-  navy: '#0a1628',
-  navy2: '#10264a',
-  muted: '#526077',
-  line: '#e6eaf2',
-}
 
 interface CitaDelDia {
   idCita: number
@@ -120,7 +103,7 @@ const ACCESOS: Record<RolGestion, Acceso[]> = {
   ADMIN: [
     { titulo: 'Usuarios', detalle: 'Cuentas y permisos del personal', ruta: '/gestion/usuarios', icono: <ManageAccountsOutlinedIcon /> },
     { titulo: 'Horarios', detalle: 'Tramos de atención y bloqueos', ruta: '/gestion/horarios', icono: <ScheduleOutlinedIcon /> },
-    { titulo: 'Tratamientos', detalle: 'Catálogo y valores de referencia', ruta: '/gestion/tratamientos', icono: <MedicalInformationOutlinedIcon /> },
+    { titulo: 'Estadísticas', detalle: 'Citas, ingresos y producción', ruta: '/gestion/estadisticas', icono: <InsightsOutlinedIcon /> },
     { titulo: 'Pagos', detalle: 'Caja, comprobantes y anulaciones', ruta: '/gestion/pagos', icono: <PaymentsOutlinedIcon /> },
   ],
   RECEPCIONISTA: [
@@ -148,7 +131,7 @@ const ESTADO_CITA: Record<string, { label: string; color: string; fondo: string 
 const CERRADAS = ['COMPLETADA', 'CANCELADA', 'NO_ASISTIO']
 
 function estadoDe(estado: string) {
-  return ESTADO_CITA[estado] ?? { label: estado, color: C.muted, fondo: '#f1f5f9' }
+  return ESTADO_CITA[estado] ?? { label: estado, color: COLORES.muted, fondo: '#f1f5f9' }
 }
 
 function hora(fecha: string): string {
@@ -162,7 +145,6 @@ function saludo(): string {
   return 'Buenas noches'
 }
 
-/** "En 25 min", "En 2 h 10 min", "En curso" o "Hace 15 min" */
 function relativo(inicio: string, fin: string, ahora: number): string {
   const desde = new Date(inicio).getTime()
   const hasta = new Date(fin).getTime()
@@ -181,8 +163,6 @@ const barraRol = {
   bgcolor: 'var(--rol-tint)',
   '& .MuiLinearProgress-bar': { borderRadius: 99, background: 'var(--rol-gradiente)' },
 }
-
-/* ---------- Piezas reutilizables ---------- */
 
 function EstadoChip({ estado }: { estado: string }) {
   const e = estadoDe(estado)
@@ -208,7 +188,7 @@ function FilaCita({ cita, mostrarOdontologo, atenuar }: { cita: CitaDelDia; most
         gap: { xs: 1.25, sm: 2 },
         p: 1.5,
         borderRadius: 3,
-        border: `1px solid ${C.line}`,
+        border: `1px solid ${COLORES.line}`,
         backgroundColor: '#fff',
         opacity: atenuar ? 0.6 : 1,
         transition: 'border-color .2s, background-color .2s, transform .2s',
@@ -268,7 +248,7 @@ function AccesosRapidos({ accesos, titulo }: { accesos: Acceso[]; titulo: string
               gap: 1.5,
               p: 1.5,
               borderRadius: 3,
-              border: `1px solid ${C.line}`,
+              border: `1px solid ${COLORES.line}`,
               transition: 'all .2s',
               '&:hover, &:focus-visible': {
                 borderColor: 'primary.main',
@@ -284,7 +264,7 @@ function AccesosRapidos({ accesos, titulo }: { accesos: Acceso[]; titulo: string
               <Typography sx={{ fontWeight: 700, fontSize: '0.95rem' }}>{acceso.titulo}</Typography>
               <Typography variant="caption" color="text.secondary">{acceso.detalle}</Typography>
             </Box>
-            <ArrowForwardRoundedIcon className="flecha" fontSize="small" sx={{ color: C.muted, transition: 'all .2s' }} />
+            <ArrowForwardRoundedIcon className="flecha" fontSize="small" sx={{ color: COLORES.muted, transition: 'all .2s' }} />
           </Box>
         ))}
       </Stack>
@@ -292,15 +272,12 @@ function AccesosRapidos({ accesos, titulo }: { accesos: Acceso[]; titulo: string
   )
 }
 
-/* ---------- Panel del odontólogo ---------- */
-
 function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; cargando: boolean; ahora: number }) {
   const navigate = useNavigate()
   const vigentes = citas.filter((c) => c.estado !== 'CANCELADA')
   const atendidas = vigentes.filter((c) => c.estado === 'COMPLETADA' || c.estado === 'NO_ASISTIO').length
   const avance = vigentes.length ? Math.round((atendidas / vigentes.length) * 100) : 0
 
-  // Próximo paciente: la primera cita aún abierta que no ha terminado
   const proxima = vigentes.find(
     (c) => !CERRADAS.includes(c.estado) && new Date(c.fechaHoraFin).getTime() > ahora,
   )
@@ -309,7 +286,6 @@ function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; carg
     <Grid container spacing={2.5}>
       <Grid size={{ xs: 12, lg: 8 }}>
         <Stack spacing={2.5}>
-          {/* Próximo paciente */}
           <Card sx={{ p: { xs: 2.5, sm: 3 }, position: 'relative', overflow: 'hidden' }}>
             <Box aria-hidden sx={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 5, background: 'var(--rol-gradiente)' }} />
             <Typography variant="overline" sx={{ color: 'primary.main', fontWeight: 800, letterSpacing: '0.1em' }}>
@@ -373,7 +349,6 @@ function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; carg
             )}
           </Card>
 
-          {/* Jornada */}
           <Card sx={{ p: { xs: 2.5, sm: 3 } }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'flex-end', mb: 1.5 }}>
               <Box>
@@ -394,7 +369,7 @@ function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; carg
               <SinCitas texto="Cuando recepción agende pacientes, aparecerán aquí." />
             ) : (
               <Box sx={{ position: 'relative', pl: 3 }}>
-                <Box aria-hidden sx={{ position: 'absolute', left: 9, top: 8, bottom: 8, width: 2, bgcolor: C.line, borderRadius: 1 }} />
+                <Box aria-hidden sx={{ position: 'absolute', left: 9, top: 8, bottom: 8, width: 2, bgcolor: COLORES.line, borderRadius: 1 }} />
                 <Stack spacing={1.25}>
                   {citas.map((cita) => {
                     const cerrada = CERRADAS.includes(cita.estado)
@@ -412,7 +387,7 @@ function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; carg
                             height: 12,
                             borderRadius: '50%',
                             border: '2px solid #fff',
-                            boxShadow: `0 0 0 2px ${esProxima ? 'var(--rol-main)' : cerrada ? '#cbd5e1' : C.line}`,
+                            boxShadow: `0 0 0 2px ${esProxima ? 'var(--rol-main)' : cerrada ? '#cbd5e1' : COLORES.line}`,
                             bgcolor: esProxima ? 'var(--rol-main)' : cerrada ? '#cbd5e1' : '#fff',
                           }}
                         />
@@ -433,8 +408,6 @@ function PanelOdontologo({ citas, cargando, ahora }: { citas: CitaDelDia[]; carg
     </Grid>
   )
 }
-
-/* ---------- Panel de recepción ---------- */
 
 const FILTROS_RECEPCION = [
   { clave: 'TODAS', label: 'Todas' },
@@ -568,15 +541,12 @@ function PanelRecepcion({ resumen, citas, cargando }: { resumen: Resumen | null;
   )
 }
 
-/* ---------- Panel de administración ---------- */
-
 function PanelAdmin({ citas, cargando }: { citas: CitaDelDia[]; cargando: boolean }) {
   const total = citas.length
   const segmentos = Object.entries(ESTADO_CITA)
     .map(([clave, e]) => ({ clave, ...e, cantidad: citas.filter((c) => c.estado === clave).length }))
     .filter((s) => s.cantidad > 0)
 
-  // Citas vigentes de hoy por odontólogo
   const porOdontologo = Object.entries(
     citas
       .filter((c) => c.estado !== 'CANCELADA')
@@ -651,8 +621,6 @@ function PanelAdmin({ citas, cargando }: { citas: CitaDelDia[]; cargando: boolea
   )
 }
 
-/* ---------- Página ---------- */
-
 const MENSAJE: Record<RolGestion, string> = {
   ADMIN: 'Resumen general del sistema y de la clínica.',
   RECEPCIONISTA: 'Esto es lo que está pasando hoy en recepción.',
@@ -691,12 +659,9 @@ function Inicio() {
   }, [])
 
   useEffect(() => {
-    // Carga inicial del resumen
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
-  // Actualiza los textos "En X min" cada minuto
   useEffect(() => {
     const id = window.setInterval(() => setAhora(Date.now()), 60000)
     return () => window.clearInterval(id)
@@ -709,7 +674,6 @@ function Inicio() {
 
   return (
     <Box>
-      {/* ===== Bienvenida ===== */}
       <Box
         sx={{
           position: 'relative',
@@ -718,7 +682,7 @@ function Inicio() {
           p: { xs: 3, sm: 4 },
           mb: 3,
           color: '#fff',
-          background: `linear-gradient(135deg, ${C.navy} 0%, ${C.navy2} 70%)`,
+          background: `linear-gradient(135deg, ${COLORES.navy} 0%, ${COLORES.navy2} 70%)`,
         }}
       >
         <Box
@@ -777,7 +741,6 @@ function Inicio() {
         </Alert>
       )}
 
-      {/* ===== Indicadores (cada tarjeta lleva a su módulo) ===== */}
       <Grid container spacing={2.5} sx={{ mb: 3 }}>
         {TARJETAS_POR_ROL[rolGestion].map((clave, i) => {
           const tarjeta = TARJETAS[clave]
@@ -796,7 +759,7 @@ function Inicio() {
                   height: '100%',
                   cursor: 'pointer',
                   bgcolor: '#fff',
-                  border: `1px solid ${C.line}`,
+                  border: `1px solid ${COLORES.line}`,
                   borderRadius: '18px',
                   animation: `md-aparecer .45s ${i * 70}ms cubic-bezier(.2,.8,.2,1) both`,
                   transition: 'transform .2s ease, box-shadow .25s ease, border-color .25s ease',
@@ -825,7 +788,6 @@ function Inicio() {
         })}
       </Grid>
 
-      {/* ===== Panel propio del rol ===== */}
       {rolGestion === 'ODONTOLOGO' && <PanelOdontologo citas={citas} cargando={primeraCarga} ahora={ahora} />}
       {rolGestion === 'RECEPCIONISTA' && <PanelRecepcion resumen={resumen} citas={citas} cargando={primeraCarga} />}
       {rolGestion === 'ADMIN' && <PanelAdmin citas={citas} cargando={primeraCarga} />}

@@ -20,24 +20,15 @@ import MedicalInformationOutlinedIcon from '@mui/icons-material/MedicalInformati
 import ManageAccountsOutlinedIcon from '@mui/icons-material/ManageAccountsOutlined'
 import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 import LogoutOutlinedIcon from '@mui/icons-material/LogoutOutlined'
-import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined'
+import InsightsOutlinedIcon from '@mui/icons-material/InsightsOutlined'
 
 import { cerrarSesion, getRol, ROL_LABEL } from '../../services/api'
 import type { Rol } from '../../services/api'
 import { temaDeRol } from './temaRol'
+import { Marca } from '../marca/Logo'
+import { COLORES } from '../../tema/tema'
 
-/* =========================================================
-   MENÚ LATERAL DEL PORTAL DE GESTIÓN
-   Cada opción indica qué roles la ven (las mismas reglas
-   que usa App.tsx para proteger las rutas).
-========================================================= */
-
-const SIDEBAR_WIDTH = 264
-
-const C = {
-  navy: '#0a1628',
-  navy2: '#10264a',
-}
+export const SIDEBAR_WIDTH = 264
 
 interface MenuItem {
   label: string
@@ -96,6 +87,12 @@ const MENU: MenuItem[] = [
     roles: ['ADMIN', 'RECEPCIONISTA'],
   },
   {
+    label: 'Estadísticas',
+    path: '/gestion/estadisticas',
+    icon: <InsightsOutlinedIcon />,
+    roles: ['ADMIN'],
+  },
+  {
     label: 'Usuarios',
     path: '/gestion/usuarios',
     icon: <ManageAccountsOutlinedIcon />,
@@ -136,28 +133,15 @@ function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
-        background: `linear-gradient(180deg, ${C.navy} 0%, ${C.navy2} 100%)`,
+        background: `linear-gradient(180deg, ${COLORES.navy} 0%, ${COLORES.navy2} 100%)`,
         color: '#fff',
       }}
     >
-      {/* Marca */}
       <Box
         onClick={() => irA('/gestion/inicio')}
         sx={{ px: 2.5, pt: 3, pb: 2.5, display: 'flex', alignItems: 'center', gap: 1.5, cursor: 'pointer' }}
       >
-        <Box
-          sx={{
-            width: 42,
-            height: 42,
-            borderRadius: 3,
-            display: 'grid',
-            placeItems: 'center',
-            background: tema.gradiente,
-            boxShadow: `0 10px 24px -10px ${tema.sombra}`,
-          }}
-        >
-          <MedicalServicesOutlinedIcon sx={{ color: '#fff' }} />
-        </Box>
+        <Marca tamano={42} gradiente={tema.gradiente} sombra={tema.sombra} />
         <Box>
           <Typography sx={{ fontWeight: 800, fontSize: '1.12rem', lineHeight: 1.15 }}>
             Más Dent
@@ -168,7 +152,6 @@ function Sidebar({ mobileOpen, onClose }: SidebarProps) {
         </Box>
       </Box>
 
-      {/* Espacio de trabajo del rol */}
       {rol && (
         <Box
           sx={{

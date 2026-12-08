@@ -1,30 +1,13 @@
 import type { Rol } from '../../services/api'
 
-/* =========================================================
-   IDENTIDAD VISUAL POR ROL (portal de gestión)
-   Todo el sistema comparte la misma base (azul marino, tipografía,
-   tarjetas), pero cada rol tiene su color de acento para que
-   se reconozca de inmediato en qué perfil se está trabajando:
-   - Administración: índigo
-   - Recepción: verde azulado
-   - Odontólogo: azul clínico
-   Los colores se publican como variables CSS (--rol-*) para que
-   cualquier página, diálogo o menú flotante los use.
-========================================================= */
-
 export interface TemaRol {
-  /** Nombre del espacio de trabajo */
   espacio: string
-  /** Frase corta bajo el nombre */
   lema: string
   main: string
   dark: string
   light: string
-  /** Fondo muy suave (íconos, chips) */
   tint: string
-  /** Degradado de botones y acentos */
   gradiente: string
-  /** Sombra de color para elementos destacados */
   sombra: string
 }
 
@@ -70,7 +53,6 @@ export function temaDeRol(rol: Rol | null): TemaRol {
   return ODONTOLOGO
 }
 
-/** Variables CSS que usan las páginas: var(--rol-main), var(--rol-gradiente), etc. */
 export function variablesCss(tema: TemaRol): Record<string, string> {
   return {
     '--rol-main': tema.main,

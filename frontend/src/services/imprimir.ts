@@ -1,10 +1,3 @@
-/* =========================================================
-   IMPRESIÓN DE COMPROBANTES Y PRESUPUESTOS
-   Abre una ventana con un documento simple y llama a imprimir.
-   Desde el diálogo de impresión del navegador también se
-   puede "Guardar como PDF".
-========================================================= */
-
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
 function escapar(texto: string | null | undefined): string {
@@ -37,14 +30,18 @@ const ESTILOS = `
   .anulado { color: #b91c1c; border: 2px solid #b91c1c; padding: 6px 12px; display: inline-block; font-weight: 800; margin-top: 12px; }
   .demo { color: #b45309; border: 2px dashed #b45309; padding: 6px 12px; display: inline-block; font-weight: 700; margin-top: 12px; }
   .pie { margin-top: 32px; color: #526077; font-size: 12px; }
+  .odonto { margin: 20px 0 8px; padding: 12px 16px; border: 1px solid #e6eaf2; border-radius: 12px; }
+  .odonto svg { display: block; width: 100%; height: auto; }
+  .leyenda { font-size: 12px; color: #526077; }
+  .punto { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin: 0 6px 0 12px; vertical-align: -1px; }
+  .punto.realizado, td.realizado { color: #2563eb; }
+  .punto.planificado, td.planificado { color: #dc2626; }
+  .punto.realizado { background: #2563eb; }
+  .punto.planificado { background: #dc2626; }
+  td.realizado, td.planificado { font-weight: 700; }
   @media print { body { padding: 0; } }
 `
 
-/**
- * Imprime usando un marco oculto dentro de la misma página.
- * A diferencia de abrir una ventana nueva, el navegador no lo bloquea
- * aunque se llame después de guardar (por ejemplo, al registrar un pago).
- */
 function abrirEImprimir(titulo: string, cuerpo: string) {
   const marco = document.createElement('iframe')
   marco.setAttribute('aria-hidden', 'true')
@@ -71,7 +68,6 @@ function abrirEImprimir(titulo: string, cuerpo: string) {
   doc.write(`<!DOCTYPE html><html lang="es"><head><meta charset="utf-8"><title>${escapar(titulo)}</title><style>${ESTILOS}</style></head><body><div class="doc">${cuerpo}</div></body></html>`)
   doc.close()
 
-  // Se quita el marco cuando termina la impresión (o, por seguridad, al minuto)
   const quitar = () => setTimeout(() => marco.remove(), 500)
   ventana.addEventListener('afterprint', quitar, { once: true })
   setTimeout(() => marco.remove(), 60000)
@@ -184,5 +180,55 @@ export function imprimirPresupuesto(p: PresupuestoImprimible) {
       <tr><td colspan="3" class="derecha">Saldo</td><td class="derecha">${pesos.format(p.saldoPendiente)}</td></tr>
     </table>
     <div class="pie">Documento generado por DentalSys.</div>
+  `)
+}
+
+export interface OdontogramaImprimible {
+  pacienteNombre: string
+  pacienteRut: string
+  denticion: string
+  svg: string
+  registros: {
+    pieza: string
+    tratamiento: string
+    caras: string
+    estado: string
+    fecha: string
+    detalle: string
+  }[]
+}
+
+export function imprimirOdontograma(o: OdontogramaImprimible) {
+  const hoy = new Date().toLocaleDateString('es-CL')
+  const filas = o.registros.map((r) => `
+    <tr>
+      <td><b>${escapar(r.pieza)}</b></td>
+      <td>${escapar(r.tratamiento)}${r.caras ? `<div class="sub">Caras: ${escapar(r.caras)}</div>` : ''}</td>
+      <td class="${r.estado === 'Realizado' ? 'realizado' : 'planificado'}">${escapar(r.estado)}</td>
+      <td>${escapar(r.fecha)}</td>
+      <td>${escapar(r.detalle)}</td>
+    </tr>`).join('')
+
+  abrirEImprimir(`Odontograma · ${o.pacienteNombre}`, `
+    <div class="cabecera">
+      <div>
+        <div class="marca">Clínica Más Dent</div>
+        <div class="sub">Odontograma · ${escapar(o.denticion)}</div>
+      </div>
+      <div class="derecha">
+        <div class="sub">Emitido el ${hoy}</div>
+        <div class="total">${escapar(o.pacienteNombre)}</div>
+        <div class="sub">${escapar(o.pacienteRut)}</div>
+      </div>
+    </div>
+    <div class="odonto">${o.svg}</div>
+    <div class="leyenda"><span class="punto realizado"></span>Realizado (atención cerrada) <span class="punto planificado"></span>Planificado (presupuesto pendiente o aceptado)</div>
+    <h1>Registros por pieza</h1>
+    ${o.registros.length === 0 ? '<div class="sub">Sin registros en piezas dentales.</div>' : `
+    <table>
+      <tr><th>Pieza</th><th>Tratamiento</th><th>Estado</th><th>Fecha</th><th>Detalle</th></tr>
+      ${filas}
+    </table>`}
+    <div class="pie">Documento generado por DentalSys. Uso clínico interno.</div>
   `)
 }

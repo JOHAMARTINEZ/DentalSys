@@ -4,18 +4,10 @@ import Box from '@mui/material/Box'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
-/* =========================================================
-   ENCABEZADO DE PÁGINA (portal de gestión)
-   Ícono con el color del rol, título, descripción y acciones.
-   Se usa igual en todas las páginas para que el sistema se vea
-   coherente.
-========================================================= */
-
 interface Props {
   icono: ReactNode
   titulo: ReactNode
   descripcion?: ReactNode
-  /** Botones a la derecha (en celular quedan debajo) */
   acciones?: ReactNode
 }
 

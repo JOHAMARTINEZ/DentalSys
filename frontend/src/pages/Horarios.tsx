@@ -28,21 +28,13 @@ import EditOutlinedIcon from '@mui/icons-material/EditOutlined'
 import EventBusyOutlinedIcon from '@mui/icons-material/EventBusyOutlined'
 import ScheduleOutlinedIcon from '@mui/icons-material/ScheduleOutlined'
 import WarningAmberRoundedIcon from '@mui/icons-material/WarningAmberRounded'
+import ViewTimelineOutlinedIcon from '@mui/icons-material/ViewTimelineOutlined'
 
 import { apiDelete, apiGet, apiPost, apiPut, getRol, getUsuarioSesion, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
+import { colorSucursal } from '../tema/tema'
 
-/* =========================================================
-   HORARIOS DE ATENCIÓN Y BLOQUEOS
-   - Horario semanal de cada odontólogo por sucursal
-     (tabla horario_atencion). Define las horas que se pueden
-     reservar en la agenda y en la reserva online.
-   - Bloqueos: vacaciones, permisos, etc. (tabla bloqueo_agenda).
-   Recepción y administración editan; el odontólogo ve los suyos.
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 
 const DIAS = ['Lunes', 'Martes', 'Miércoles', 'Jueves', 'Viernes', 'Sábado', 'Domingo']
@@ -83,11 +75,23 @@ interface Sucursal {
   nombre: string
 }
 
-// Horas cada 30 minutos para los selectores (07:00 a 22:00)
 const HORAS = Array.from({ length: 31 }, (_, i) => {
   const minutos = 7 * 60 + i * 30
   return `${String(Math.floor(minutos / 60)).padStart(2, '0')}:${String(minutos % 60).padStart(2, '0')}`
 })
+
+const COLORES_PROFESIONAL = ['#0d9488', '#2563eb', '#7c3aed', '#db2777', '#ea580c', '#0891b2']
+const INICIO_EJE = 8 * 60
+const FIN_EJE = 20 * 60
+
+function minutosDe(hora: string): number {
+  const [h, m] = hora.slice(0, 5).split(':').map(Number)
+  return h * 60 + m
+}
+
+function duracionHoras(lista: { horaInicio: string; horaFin: string }[]): number {
+  return lista.reduce((total, h) => total + (minutosDe(h.horaFin) - minutosDe(h.horaInicio)) / 60, 0)
+}
 
 function corta(horaCompleta: string): string {
   return horaCompleta.slice(0, 5)
@@ -115,7 +119,6 @@ function Horarios() {
   const [error, setError] = useState('')
   const [listasCargadas, setListasCargadas] = useState(false)
 
-  // Diálogo horario
   const [dlgHorario, setDlgHorario] = useState(false)
   const [editando, setEditando] = useState<Horario | null>(null)
   const [hSucursal, setHSucursal] = useState<number | ''>('')
@@ -123,16 +126,17 @@ function Horarios() {
   const [hInicio, setHInicio] = useState('09:00')
   const [hFin, setHFin] = useState('13:00')
 
-  // Diálogo bloqueo
   const [dlgBloqueo, setDlgBloqueo] = useState(false)
   const [bSucursal, setBSucursal] = useState<number | ''>('')
   const [bInicio, setBInicio] = useState('')
   const [bFin, setBFin] = useState('')
   const [bMotivo, setBMotivo] = useState('')
 
-  // Eliminar
   const [eliminarHorario, setEliminarHorario] = useState<Horario | null>(null)
   const [anularBloqueo, setAnularBloqueo] = useState<Bloqueo | null>(null)
+
+  const [cobertura, setCobertura] = useState<Horario[]>([])
+  const [cargandoCobertura, setCargandoCobertura] = useState(false)
 
   const [errorDialogo, setErrorDialogo] = useState('')
   const [guardando, setGuardando] = useState(false)
@@ -157,17 +161,12 @@ function Horarios() {
   }, [idOdontologo])
 
   useEffect(() => {
-    // Recepción y administración: se espera a tener el odontólogo elegido
-    // (evita cargar y mostrar por un instante los horarios de todos)
     if (rol !== 'ODONTOLOGO' && idOdontologo === '') return
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar, rol, idOdontologo])
 
   useEffect(() => {
-    // Sin odontólogos registrados: no hay nada que cargar
     if (listasCargadas && rol !== 'ODONTOLOGO' && idOdontologo === '') {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setCargando(false)
     }
   }, [listasCargadas, rol, idOdontologo])
@@ -193,13 +192,23 @@ function Horarios() {
     [sucursales, odontologo],
   )
 
-  const horasSemanales = useMemo(() => horarios.reduce((total, h) => {
-    const [hi, mi] = h.horaInicio.split(':').map(Number)
-    const [hf, mf] = h.horaFin.split(':').map(Number)
-    return total + (hf * 60 + mf - hi * 60 - mi) / 60
-  }, 0), [horarios])
+  const horasSemanales = useMemo(() => duracionHoras(horarios), [horarios])
 
-  /* ---------- Horario ---------- */
+  const sucursalesConHorario = useMemo(
+    () => sucursales.filter((s) => horarios.some((h) => h.idSucursal === s.idSucursal)),
+    [sucursales, horarios],
+  )
+
+  useEffect(() => {
+    if (pestana !== 2 || !gestiona) return
+    let activo = true
+    setCargandoCobertura(true)
+    apiGet<Horario[]>('/api/horarios')
+      .then((lista) => { if (activo) setCobertura(lista.filter((h) => h.activo)) })
+      .catch((err) => { if (activo) setError(mensajeError(err, 'No fue posible cargar la cobertura de la clínica.')) })
+      .finally(() => { if (activo) setCargandoCobertura(false) })
+    return () => { activo = false }
+  }, [pestana, gestiona, horarios])
 
   const abrirHorario = (h?: Horario) => {
     setEditando(h ?? null)
@@ -229,7 +238,6 @@ function Horarios() {
           idOdontologo, idSucursal: hSucursal, diaSemana: hDias[0], horaInicio: hInicio, horaFin: hFin,
         })
       } else {
-        // Un tramo por cada día seleccionado
         for (const dia of [...hDias].sort()) {
           await apiPost('/api/horarios', {
             idOdontologo, idSucursal: hSucursal, diaSemana: dia, horaInicio: hInicio, horaFin: hFin,
@@ -262,8 +270,6 @@ function Horarios() {
       setGuardando(false)
     }
   }
-
-  /* ---------- Bloqueo ---------- */
 
   const abrirBloqueo = () => {
     setBSucursal('')
@@ -323,10 +329,6 @@ function Horarios() {
     }
   }
 
-  /* =========================================================
-     RENDER
-  ========================================================= */
-
   return (
     <Box>
       <EncabezadoPagina
@@ -352,17 +354,35 @@ function Horarios() {
         <Tabs value={pestana} onChange={(_, v) => setPestana(v)} sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
           <Tab icon={<ScheduleOutlinedIcon />} iconPosition="start" label="Horario semanal" />
           <Tab icon={<EventBusyOutlinedIcon />} iconPosition="start" label={`Bloqueos (${bloqueos.length})`} />
+          {gestiona && <Tab icon={<ViewTimelineOutlinedIcon />} iconPosition="start" label="Cobertura de la clínica" />}
         </Tabs>
 
-        {/* ===== Horario semanal ===== */}
         {pestana === 0 && (
           <Box sx={{ p: { xs: 2, sm: 3 } }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-              <Typography color="text.secondary">
-                {horarios.length === 0
-                  ? 'Sin horario configurado'
-                  : `${horasSemanales.toLocaleString('es-CL', { maximumFractionDigits: 1 })} horas semanales · ${horarios.length} ${horarios.length === 1 ? 'tramo' : 'tramos'}`}
-              </Typography>
+              <Box>
+                <Typography color="text.secondary">
+                  {horarios.length === 0
+                    ? 'Sin horario configurado'
+                    : `${horasSemanales.toLocaleString('es-CL', { maximumFractionDigits: 1 })} horas semanales · ${horarios.length} ${horarios.length === 1 ? 'tramo' : 'tramos'}`}
+                </Typography>
+                {sucursalesConHorario.length > 0 && (
+                  <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 2, rowGap: 0.5, mt: 0.5 }}>
+                    {sucursalesConHorario.map((s) => {
+                      const color = colorSucursal(s.idSucursal)
+                      const horas = duracionHoras(horarios.filter((h) => h.idSucursal === s.idSucursal))
+                      return (
+                        <Stack key={s.idSucursal} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                          <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: color.main }} />
+                          <Typography variant="caption" sx={{ fontWeight: 700, color: color.texto }}>
+                            {s.nombre} · {horas.toLocaleString('es-CL', { maximumFractionDigits: 1 })} h
+                          </Typography>
+                        </Stack>
+                      )
+                    })}
+                  </Stack>
+                )}
+              </Box>
               {gestiona && idOdontologo !== '' && (
                 <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => abrirHorario()} sx={{ background: GRADIENT }}>
                   Agregar tramo
@@ -395,18 +415,21 @@ function Horarios() {
                         </Stack>
                         {delDia.length === 0 && <Typography variant="caption" color="text.secondary">No atiende</Typography>}
                         <Stack spacing={0.75}>
-                          {delDia.map((h) => (
-                            <Box key={h.idHorario} sx={{ p: 1, borderRadius: 2, bgcolor: 'var(--rol-tint)', color: 'var(--rol-dark)' }}>
-                              <Typography sx={{ fontWeight: 800, fontSize: '0.85rem' }}>{corta(h.horaInicio)} – {corta(h.horaFin)}</Typography>
-                              <Typography variant="caption" sx={{ display: 'block', color: '#526077' }}>{h.sucursalNombre}</Typography>
-                              {gestiona && (
-                                <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
-                                  <IconButton size="small" onClick={() => abrirHorario(h)} aria-label="Editar tramo"><EditOutlinedIcon sx={{ fontSize: 16 }} /></IconButton>
-                                  <IconButton size="small" color="error" onClick={() => setEliminarHorario(h)} aria-label="Eliminar tramo"><DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} /></IconButton>
-                                </Stack>
-                              )}
-                            </Box>
-                          ))}
+                          {delDia.map((h) => {
+                            const color = colorSucursal(h.idSucursal)
+                            return (
+                              <Box key={h.idHorario} sx={{ p: 1, pl: 1.25, borderRadius: 2, bgcolor: color.suave, color: color.texto, borderLeft: `3px solid ${color.main}` }}>
+                                <Typography sx={{ fontWeight: 800, fontSize: '0.85rem' }}>{corta(h.horaInicio)} – {corta(h.horaFin)}</Typography>
+                                <Typography variant="caption" sx={{ display: 'block', color: '#526077' }}>{h.sucursalNombre}</Typography>
+                                {gestiona && (
+                                  <Stack direction="row" spacing={0.5} sx={{ mt: 0.5 }}>
+                                    <IconButton size="small" onClick={() => abrirHorario(h)} aria-label="Editar tramo"><EditOutlinedIcon sx={{ fontSize: 16 }} /></IconButton>
+                                    <IconButton size="small" color="error" onClick={() => setEliminarHorario(h)} aria-label="Eliminar tramo"><DeleteOutlineRoundedIcon sx={{ fontSize: 16 }} /></IconButton>
+                                  </Stack>
+                                )}
+                              </Box>
+                            )
+                          })}
                         </Stack>
                       </Box>
                     </Grid>
@@ -417,7 +440,6 @@ function Horarios() {
           </Box>
         )}
 
-        {/* ===== Bloqueos ===== */}
         {pestana === 1 && (
           <Box sx={{ p: { xs: 2, sm: 3 } }}>
             <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
@@ -458,9 +480,115 @@ function Horarios() {
             )}
           </Box>
         )}
+        {pestana === 2 && gestiona && (
+          <Box sx={{ p: { xs: 2, sm: 3 } }}>
+            <Typography color="text.secondary" sx={{ mb: 2.5 }}>
+              Quién atiende en cada sucursal y en qué horario. Sirve para detectar días u horas sin cobertura.
+            </Typography>
+            {cargandoCobertura ? <Skeleton variant="rounded" height={320} /> : (
+              <Stack spacing={3}>
+                {sucursales.map((s) => {
+                  const color = colorSucursal(s.idSucursal)
+                  const deSucursal = cobertura.filter((h) => h.idSucursal === s.idSucursal)
+                  const profesionales = [...new Set(deSucursal.map((h) => h.idOdontologo))]
+                  const dias = DIAS.map((nombre, i) => ({ nombre, dia: i + 1 })).filter(({ dia }) => dia <= 6 || deSucursal.some((h) => h.diaSemana === dia))
+                  return (
+                    <Box key={s.idSucursal} sx={{ border: '1px solid', borderColor: 'divider', borderRadius: 3, overflow: 'hidden' }}>
+                      <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ px: 2, py: 1.5, bgcolor: color.suave, justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+                        <Stack direction="row" spacing={1} sx={{ alignItems: 'center' }}>
+                          <Box sx={{ width: 12, height: 12, borderRadius: '4px', bgcolor: color.main }} />
+                          <Typography sx={{ fontWeight: 800, color: color.texto }}>{s.nombre}</Typography>
+                        </Stack>
+                        <Typography variant="body2" sx={{ color: color.texto, fontWeight: 600 }}>
+                          {profesionales.length} odontólogo{profesionales.length === 1 ? '' : 's'} · {duracionHoras(deSucursal).toLocaleString('es-CL', { maximumFractionDigits: 1 })} horas semanales
+                        </Typography>
+                      </Stack>
+                      <Box sx={{ px: 2, py: 1.5, overflowX: 'auto' }}>
+                        <Box sx={{ minWidth: 640 }}>
+                          <Box sx={{ display: 'grid', gridTemplateColumns: '96px 1fr', mb: 0.5 }}>
+                            <Box />
+                            <Box sx={{ position: 'relative', height: 18 }}>
+                              {Array.from({ length: (FIN_EJE - INICIO_EJE) / 120 + 1 }, (_, i) => INICIO_EJE + i * 120).map((m) => (
+                                <Typography
+                                  key={m}
+                                  variant="caption"
+                                  sx={{ position: 'absolute', left: `${((m - INICIO_EJE) / (FIN_EJE - INICIO_EJE)) * 100}%`, transform: 'translateX(-50%)', color: '#94a3b8', fontWeight: 700 }}
+                                >
+                                  {String(m / 60).padStart(2, '0')}:00
+                                </Typography>
+                              ))}
+                            </Box>
+                          </Box>
+                          {dias.map(({ nombre, dia }) => {
+                            const delDia = deSucursal.filter((h) => h.diaSemana === dia)
+                            const quienes = [...new Set(delDia.map((h) => h.idOdontologo))]
+                            return (
+                              <Box key={dia} sx={{ display: 'grid', gridTemplateColumns: '96px 1fr', alignItems: 'center', py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
+                                <Typography variant="body2" sx={{ fontWeight: 700 }}>{nombre}</Typography>
+                                <Box
+                                  sx={{
+                                    position: 'relative',
+                                    minHeight: 26,
+                                    backgroundImage: `repeating-linear-gradient(90deg, #eef2f7 0, #eef2f7 1px, transparent 1px, transparent ${100 / ((FIN_EJE - INICIO_EJE) / 60)}%)`,
+                                  }}
+                                >
+                                  {quienes.length === 0 && (
+                                    <Typography variant="caption" sx={{ color: '#94a3b8', fontWeight: 600, lineHeight: '26px' }}>Sin atención</Typography>
+                                  )}
+                                  {quienes.map((idProfesional, fila) => {
+                                    const indice = Math.max(0, odontologos.findIndex((o) => o.idUsuario === idProfesional))
+                                    const tono = COLORES_PROFESIONAL[indice % COLORES_PROFESIONAL.length]
+                                    const tramos = delDia.filter((h) => h.idOdontologo === idProfesional)
+                                    return (
+                                      <Box key={idProfesional} sx={{ position: 'relative', height: 22, mt: fila === 0 ? 0.25 : 0.5 }}>
+                                        {tramos.map((h) => {
+                                          const inicio = Math.max(INICIO_EJE, minutosDe(h.horaInicio))
+                                          const fin = Math.min(FIN_EJE, minutosDe(h.horaFin))
+                                          return (
+                                            <Tooltip key={h.idHorario} title={`${h.odontologoNombre} · ${corta(h.horaInicio)} – ${corta(h.horaFin)}`}>
+                                              <Box
+                                                sx={{
+                                                  position: 'absolute',
+                                                  top: 0,
+                                                  bottom: 0,
+                                                  left: `${((inicio - INICIO_EJE) / (FIN_EJE - INICIO_EJE)) * 100}%`,
+                                                  width: `${((fin - inicio) / (FIN_EJE - INICIO_EJE)) * 100}%`,
+                                                  borderRadius: 1.5,
+                                                  bgcolor: `${tono}22`,
+                                                  borderLeft: `3px solid ${tono}`,
+                                                  color: tono,
+                                                  fontSize: '0.7rem',
+                                                  fontWeight: 800,
+                                                  px: 0.75,
+                                                  display: 'flex',
+                                                  alignItems: 'center',
+                                                  overflow: 'hidden',
+                                                  whiteSpace: 'nowrap',
+                                                }}
+                                              >
+                                                {h.odontologoNombre.split(' ').slice(0, 2).join(' ')} · {corta(h.horaInicio)}–{corta(h.horaFin)}
+                                              </Box>
+                                            </Tooltip>
+                                          )
+                                        })}
+                                      </Box>
+                                    )
+                                  })}
+                                </Box>
+                              </Box>
+                            )
+                          })}
+                        </Box>
+                      </Box>
+                    </Box>
+                  )
+                })}
+              </Stack>
+            )}
+          </Box>
+        )}
       </Card>
 
-      {/* ===== Diálogo tramo ===== */}
       <Dialog open={dlgHorario} onClose={alCerrar(() => setDlgHorario(false), { bloqueado: guardando })} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 800 }}>{editando ? 'Editar tramo' : 'Agregar tramo de atención'}</DialogTitle>
         <DialogContent dividers>
@@ -513,7 +641,6 @@ function Horarios() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Diálogo bloqueo ===== */}
       <Dialog open={dlgBloqueo} onClose={alCerrar(() => setDlgBloqueo(false), { bloqueado: guardando })} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 800 }}>Bloquear agenda</DialogTitle>
         <DialogContent dividers>
@@ -539,7 +666,6 @@ function Horarios() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Confirmaciones ===== */}
       <Dialog open={eliminarHorario !== null} onClose={alCerrar(() => setEliminarHorario(null), { bloqueado: guardando })} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>Eliminar tramo</DialogTitle>
         <DialogContent>

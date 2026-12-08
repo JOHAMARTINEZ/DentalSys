@@ -27,7 +27,6 @@ import {
 import type { Rol } from '../../services/api'
 import { temaDeRol } from './temaRol'
 
-// Título que se muestra según la página actual (y, si corresponde, según el rol)
 interface Titulo {
   titulo: string
   subtitulo: string
@@ -70,6 +69,7 @@ const TITULOS: Record<string, Titulo> = {
     },
   },
   '/gestion/pagos': { titulo: 'Pagos', subtitulo: 'Abonos, comprobantes y caja' },
+  '/gestion/estadisticas': { titulo: 'Estadísticas', subtitulo: 'Indicadores de citas, producción y cobranza' },
   '/gestion/usuarios': { titulo: 'Usuarios', subtitulo: 'Cuentas del personal y permisos' },
 }
 
@@ -111,7 +111,6 @@ function Header({ onMenuClick }: HeaderProps) {
         color: 'text.primary',
         borderBottom: '1px solid',
         borderColor: 'divider',
-        // Línea fina con el color del rol
         '&::after': {
           content: '""',
           position: 'absolute',

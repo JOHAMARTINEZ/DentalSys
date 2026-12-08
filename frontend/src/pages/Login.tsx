@@ -1,30 +1,35 @@
-import { useState, type FormEvent, type ChangeEvent } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useState } from 'react'
+import type { ChangeEvent, FormEvent, ReactNode } from 'react'
+import { Navigate, useNavigate, useSearchParams } from 'react-router-dom'
 
-import Box from '@mui/material/Box'
-import Paper from '@mui/material/Paper'
-import TextField from '@mui/material/TextField'
-import Button from '@mui/material/Button'
-import Typography from '@mui/material/Typography'
-import Stack from '@mui/material/Stack'
 import Alert from '@mui/material/Alert'
-import Divider from '@mui/material/Divider'
-import InputAdornment from '@mui/material/InputAdornment'
-import IconButton from '@mui/material/IconButton'
+import Box from '@mui/material/Box'
+import Button from '@mui/material/Button'
 import Checkbox from '@mui/material/Checkbox'
-import FormControlLabel from '@mui/material/FormControlLabel'
 import CircularProgress from '@mui/material/CircularProgress'
+import FormControlLabel from '@mui/material/FormControlLabel'
+import IconButton from '@mui/material/IconButton'
+import InputAdornment from '@mui/material/InputAdornment'
+import Stack from '@mui/material/Stack'
+import TextField from '@mui/material/TextField'
+import Typography from '@mui/material/Typography'
+import { ThemeProvider } from '@mui/material/styles'
 
-import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
-import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
-import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
-import SecurityOutlinedIcon from '@mui/icons-material/SecurityOutlined'
-import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined'
-import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
-import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined'
 import ArrowBackRoundedIcon from '@mui/icons-material/ArrowBackRounded'
+import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
+import CalendarMonthOutlinedIcon from '@mui/icons-material/CalendarMonthOutlined'
+import EventAvailableOutlinedIcon from '@mui/icons-material/EventAvailableOutlined'
+import LockOutlinedIcon from '@mui/icons-material/LockOutlined'
+import MedicalInformationOutlinedIcon from '@mui/icons-material/MedicalInformationOutlined'
+import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
+import PersonAddAltOutlinedIcon from '@mui/icons-material/PersonAddAltOutlined'
+import PersonOutlineOutlinedIcon from '@mui/icons-material/PersonOutlineOutlined'
+import VisibilityOffOutlinedIcon from '@mui/icons-material/VisibilityOffOutlined'
+import VisibilityOutlinedIcon from '@mui/icons-material/VisibilityOutlined'
 
-const API_URL = 'http://localhost:8080'
+import { API_URL, getRol, getToken } from '../services/api'
+import Logo from '../components/marca/Logo'
+import { COLORES, GRADIENTE, GRADIENTE_TEXTO, temaPublico } from '../tema/tema'
 
 interface LoginForm {
   identifier: string
@@ -32,7 +37,7 @@ interface LoginForm {
 }
 
 interface LoginResponse {
-  token: string
+  token?: string
   username?: string
   rol?: string
   idUsuario?: number
@@ -40,60 +45,41 @@ interface LoginResponse {
   rut?: string
   nombres?: string
   apellidos?: string
+  message?: string
 }
 
-interface AuthBenefitProps {
-  icon: React.ReactNode
-  title: string
-  description: string
+function sesionVigente(): boolean {
+  const token = getToken()
+  if (!token) return false
+  try {
+    const carga = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
+    const datos = JSON.parse(atob(carga)) as { exp?: number }
+    return typeof datos.exp === 'number' && datos.exp * 1000 > Date.now()
+  } catch {
+    return false
+  }
 }
 
-function AuthBenefit({
-  icon,
-  title,
-  description,
-}: AuthBenefitProps) {
+function Ventaja({ icono, texto }: { icono: ReactNode; texto: string }) {
   return (
-    <Stack
-      direction="row"
-      spacing={1.5}
-      sx={{
-        alignItems: 'center',
-      }}
-    >
+    <Stack direction="row" spacing={1.75} sx={{ alignItems: 'center' }}>
       <Box
         sx={{
           width: 42,
           height: 42,
-          borderRadius: 2,
-          backgroundColor: '#eaf4ff',
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
           flexShrink: 0,
+          borderRadius: 3,
+          display: 'grid',
+          placeItems: 'center',
+          bgcolor: 'rgba(255,255,255,.08)',
+          border: '1px solid rgba(255,255,255,.12)',
+          color: '#67e8f9',
+          '& svg': { fontSize: 21 },
         }}
       >
-        {icon}
+        {icono}
       </Box>
-
-      <Box>
-        <Typography
-          variant="body2"
-          sx={{
-            fontWeight: 700,
-            color: '#263238',
-          }}
-        >
-          {title}
-        </Typography>
-
-        <Typography
-          variant="caption"
-          color="text.secondary"
-        >
-          {description}
-        </Typography>
-      </Box>
+      <Typography sx={{ fontWeight: 600, color: 'rgba(255,255,255,.9)' }}>{texto}</Typography>
     </Stack>
   )
 }
@@ -103,45 +89,30 @@ function Login() {
   const [searchParams] = useSearchParams()
   const sesionExpirada = searchParams.get('sesion') === 'expirada'
 
-  // Usuario recordado:
-  // se carga directamente dentro del estado inicial.
-  const rememberedUser =
-    localStorage.getItem('dentalsys_remembered_user') || ''
+  const usuarioRecordado = localStorage.getItem('dentalsys_remembered_user') || ''
 
-  const [formData, setFormData] = useState<LoginForm>({
-    identifier: rememberedUser,
-    password: '',
-  })
-
+  const [formData, setFormData] = useState<LoginForm>({ identifier: usuarioRecordado, password: '' })
   const [showPassword, setShowPassword] = useState(false)
-  const [rememberUser, setRememberUser] = useState(
-    Boolean(rememberedUser)
-  )
+  const [rememberUser, setRememberUser] = useState(Boolean(usuarioRecordado))
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState('')
 
-  const handleChange = (
-    event: ChangeEvent<HTMLInputElement>
-  ) => {
-    const { name, value } = event.target
-
-    setFormData((previous) => ({
-      ...previous,
-      [name]: value,
-    }))
-
-    if (error) {
-      setError('')
-    }
+  const rolActual = getRol()
+  if (!sesionExpirada && rolActual && sesionVigente()) {
+    return <Navigate to={rolActual === 'PACIENTE' ? '/portal' : '/gestion/inicio'} replace />
   }
 
-  const handleSubmit = async (
-    event: FormEvent<HTMLFormElement>
-  ) => {
+  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
+    const { name, value } = event.target
+    setFormData((previo) => ({ ...previo, [name]: value }))
+    if (error) setError('')
+  }
+
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     if (!formData.identifier.trim()) {
-      setError('Ingresa tu RUT, correo o usuario.')
+      setError('Ingresa tu usuario, correo o RUT.')
       return
     }
 
@@ -154,22 +125,13 @@ function Login() {
     setError('')
 
     try {
-      const response = await fetch(
-        `${API_URL}/api/auth/login`,
-        {
-          method: 'POST',
-          headers: {
-            'Content-Type': 'application/json',
-          },
-          body: JSON.stringify({
-            identificador: formData.identifier.trim(),
-            password: formData.password,
-          }),
-        }
-      )
+      const response = await fetch(`${API_URL}/api/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identificador: formData.identifier.trim(), password: formData.password }),
+      })
 
       let data: LoginResponse | null = null
-
       try {
         data = await response.json()
       } catch {
@@ -177,506 +139,234 @@ function Login() {
       }
 
       if (!response.ok) {
-        if (response.status === 401) {
-          throw new Error(
-            'Las credenciales ingresadas no son válidas.'
-          )
-        }
-
-        if (response.status === 403) {
-          throw new Error(
-            'No tienes autorización para acceder al sistema.'
-          )
-        }
-
-        throw new Error(
-          'No fue posible iniciar sesión.'
-        )
+        if (response.status === 401) throw new Error('El usuario o la contraseña no son correctos.')
+        if (response.status === 403) throw new Error(data?.message || 'Tu cuenta no tiene acceso al sistema. Consulta con administración.')
+        throw new Error(data?.message || 'No fue posible iniciar sesión. Intenta nuevamente.')
       }
 
       if (!data?.token) {
-        throw new Error(
-          'El servidor no entregó un token de autenticación.'
-        )
+        throw new Error('El servidor no entregó un token de autenticación.')
       }
 
-      localStorage.setItem(
-        'dentalsys_token',
-        data.token
-      )
-
-      localStorage.setItem(
-        'dentalsys_username',
-        data.username ||
-          data.correo ||
-          formData.identifier.trim()
-      )
-
-      if (data.rol) {
-        localStorage.setItem(
-          'dentalsys_rol',
-          data.rol
-        )
-      }
-
-      localStorage.setItem(
-        'dentalsys_usuario',
-        JSON.stringify({
-          idUsuario: data.idUsuario,
-          username: data.username,
-          correo: data.correo,
-          rut: data.rut,
-          nombres: data.nombres,
-          apellidos: data.apellidos,
-          rol: data.rol,
-        })
-      )
+      localStorage.setItem('dentalsys_token', data.token)
+      localStorage.setItem('dentalsys_username', data.username || data.correo || formData.identifier.trim())
+      if (data.rol) localStorage.setItem('dentalsys_rol', data.rol)
+      localStorage.setItem('dentalsys_usuario', JSON.stringify({
+        idUsuario: data.idUsuario,
+        username: data.username,
+        correo: data.correo,
+        rut: data.rut,
+        nombres: data.nombres,
+        apellidos: data.apellidos,
+        rol: data.rol,
+      }))
 
       if (rememberUser) {
-        localStorage.setItem(
-          'dentalsys_remembered_user',
-          formData.identifier.trim()
-        )
+        localStorage.setItem('dentalsys_remembered_user', formData.identifier.trim())
       } else {
-        localStorage.removeItem(
-          'dentalsys_remembered_user'
-        )
+        localStorage.removeItem('dentalsys_remembered_user')
       }
 
-      if (data.rol === 'PACIENTE') {
-        navigate('/portal', {
-          replace: true,
-        })
-      } else {
-        navigate('/gestion/inicio', {
-          replace: true,
-        })
-      }
+      navigate(data.rol === 'PACIENTE' ? '/portal' : '/gestion/inicio', { replace: true })
     } catch (err) {
-      const message =
-        err instanceof Error
-          ? err.message
-          : 'No fue posible iniciar sesión.'
-
-      setError(message)
+      if (err instanceof TypeError) {
+        setError('No fue posible conectar con el servidor. Revisa que el backend esté encendido.')
+      } else {
+        setError(err instanceof Error ? err.message : 'No fue posible iniciar sesión.')
+      }
     } finally {
       setLoading(false)
     }
   }
 
   return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        background:
-          'linear-gradient(135deg, #eef7ff 0%, #f8fbff 50%, #ffffff 100%)',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        p: {
-          xs: 2,
-          md: 4,
-        },
-      }}
-    >
-      <Paper
-        elevation={0}
-        sx={{
-          width: '100%',
-          maxWidth: 1080,
-          overflow: 'hidden',
-          borderRadius: 4,
-          border: '1px solid #e2eaf2',
-          boxShadow:
-            '0 20px 60px rgba(33, 150, 243, 0.10)',
-        }}
-      >
+    <ThemeProvider theme={temaPublico}>
+      <Box sx={{ minHeight: '100vh', display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1.08fr 1fr' }, bgcolor: '#fff' }}>
         <Box
           sx={{
-            display: 'grid',
-            gridTemplateColumns: {
-              xs: '1fr',
-              md: '0.95fr 1.05fr',
-            },
+            position: 'relative',
+            overflow: 'hidden',
+            color: '#fff',
+            display: { xs: 'none', md: 'flex' },
+            flexDirection: 'column',
+            px: { md: 6, lg: 8 },
+            py: 6,
+            background: `linear-gradient(160deg, ${COLORES.navy} 0%, ${COLORES.navy2} 58%, ${COLORES.blueDark} 140%)`,
           }}
         >
-          {/* =========================
-              PANEL INFORMATIVO
-          ========================= */}
           <Box
+            aria-hidden
             sx={{
-              background:
-                'linear-gradient(145deg, #0d47a1 0%, #1976d2 55%, #42a5f5 100%)',
-              color: '#ffffff',
-              p: {
-                xs: 4,
-                md: 6,
-              },
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
+              position: 'absolute',
+              inset: 0,
+              backgroundImage: 'linear-gradient(rgba(255,255,255,.045) 1px, transparent 1px), linear-gradient(90deg, rgba(255,255,255,.045) 1px, transparent 1px)',
+              backgroundSize: '44px 44px',
+              maskImage: 'radial-gradient(circle at 30% 40%, #000 0, transparent 75%)',
+              WebkitMaskImage: 'radial-gradient(circle at 30% 40%, #000 0, transparent 75%)',
             }}
-          >
-            <Stack
-              spacing={3}
-              sx={{
-                maxWidth: 440,
-                mx: 'auto',
-              }}
-            >
-              <Box
-                sx={{
-                  width: 64,
-                  height: 64,
-                  borderRadius: 3,
-                  backgroundColor:
-                    'rgba(255,255,255,0.16)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <MedicalServicesOutlinedIcon
-                  sx={{
-                    fontSize: 36,
-                    color: '#ffffff',
-                  }}
-                />
-              </Box>
+          />
+          <Box aria-hidden sx={{ position: 'absolute', width: 420, height: 420, right: -140, top: -120, borderRadius: '50%', background: 'radial-gradient(circle, rgba(34,211,238,.35), transparent 65%)' }} />
+          <Box aria-hidden sx={{ position: 'absolute', width: 520, height: 520, left: -200, bottom: -240, borderRadius: '50%', background: 'radial-gradient(circle, rgba(37,99,235,.45), transparent 65%)' }} />
 
-              <Box>
-                <Typography
-                  variant="h3"
-                  sx={{
-                    fontWeight: 800,
-                    fontSize: {
-                      xs: '2rem',
-                      md: '2.5rem',
-                    },
-                    mb: 1.5,
-                  }}
-                >
-                  DentalSys
-                </Typography>
+          <Box sx={{ position: 'relative' }}>
+            <Logo oscuro tamano={46} subtitulo="DentalSys · Clínica dental en Puente Alto" onClick={() => navigate('/')} />
+          </Box>
 
-                <Typography
-                  variant="h6"
-                  sx={{
-                    fontWeight: 500,
-                    lineHeight: 1.5,
-                    opacity: 0.95,
-                  }}
-                >
-                  Sistema de gestión odontológica
-                </Typography>
-              </Box>
-
-              <Typography
-                variant="body1"
-                sx={{
-                  lineHeight: 1.7,
-                  opacity: 0.9,
-                }}
-              >
-                Gestiona tus atenciones odontológicas de
-                manera simple, segura y organizada.
-              </Typography>
-
-              <Stack spacing={2.5}>
-                <AuthBenefit
-                  icon={
-                    <SecurityOutlinedIcon
-                      sx={{ color: '#1976d2' }}
-                    />
-                  }
-                  title="Acceso seguro"
-                  description="Protección de tus datos y credenciales."
-                />
-
-                <AuthBenefit
-                  icon={
-                    <EventAvailableOutlinedIcon
-                      sx={{ color: '#1976d2' }}
-                    />
-                  }
-                  title="Gestión de citas"
-                  description="Consulta y administra tus horas."
-                />
-
-                <AuthBenefit
-                  icon={
-                    <PersonOutlineOutlinedIcon
-                      sx={{ color: '#1976d2' }}
-                    />
-                  }
-                  title="Atención personalizada"
-                  description="Información centralizada en un solo lugar."
-                />
-              </Stack>
+          <Box sx={{ position: 'relative', my: 'auto', py: 6, animation: 'md-aparecer .6s ease-out both' }}>
+            <Typography variant="h1" sx={{ fontSize: { md: '2.6rem', lg: '3.1rem' }, maxWidth: 560 }}>
+              Toda la clínica, <Box component="span" sx={GRADIENTE_TEXTO}>en un solo lugar</Box>
+            </Typography>
+            <Typography sx={{ mt: 2, mb: 4.5, color: 'rgba(255,255,255,.72)', fontSize: '1.05rem', lineHeight: 1.65, maxWidth: 520 }}>
+              Agenda de ambas sucursales, ficha clínica con odontograma, presupuestos y pagos. Cada perfil ve solo lo que necesita.
+            </Typography>
+            <Stack spacing={1.75}>
+              <Ventaja icono={<CalendarMonthOutlinedIcon />} texto="Agenda por sucursal y odontólogo" />
+              <Ventaja icono={<MedicalInformationOutlinedIcon />} texto="Ficha clínica y odontograma digital" />
+              <Ventaja icono={<PaymentsOutlinedIcon />} texto="Presupuestos, abonos y comprobantes" />
             </Stack>
           </Box>
 
-          {/* =========================
-              FORMULARIO
-          ========================= */}
-          <Box
-            sx={{
-              p: {
-                xs: 3,
-                sm: 5,
-                md: 6,
-              },
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-            }}
-          >
-            <Box
-              sx={{
-                width: '100%',
-                maxWidth: 430,
-              }}
-            >
-              <Button
-                startIcon={<ArrowBackRoundedIcon />}
-                onClick={() => navigate('/')}
-                sx={{ mb: 2, ml: -1, textTransform: 'none', fontWeight: 600 }}
-              >
-                Volver al inicio
-              </Button>
+          <Typography variant="body2" sx={{ position: 'relative', color: 'rgba(255,255,255,.45)' }}>
+            © {new Date().getFullYear()} Clínica Más Dent · Plataforma DentalSys
+          </Typography>
+        </Box>
 
-              <Box sx={{ mb: 4 }}>
-                <Typography
-                  variant="h4"
-                  sx={{
-                    fontWeight: 800,
-                    color: '#263238',
-                    mb: 1,
-                  }}
-                >
-                  Iniciar sesión
-                </Typography>
+        <Box sx={{ display: 'flex', flexDirection: 'column', px: { xs: 3, sm: 6, lg: 9 }, py: { xs: 3, md: 5 } }}>
+          <Stack direction="row" sx={{ justifyContent: 'space-between', alignItems: 'center' }}>
+            <Button startIcon={<ArrowBackRoundedIcon />} onClick={() => navigate('/')} sx={{ ml: -1, color: 'text.secondary', fontWeight: 700 }}>
+              Volver al sitio
+            </Button>
+            <Box sx={{ display: { md: 'none' } }}>
+              <Logo tamano={36} subtitulo="DentalSys" onClick={() => navigate('/')} />
+            </Box>
+          </Stack>
 
-                <Typography
-                  variant="body1"
-                  color="text.secondary"
-                >
-                  Ingresa tus credenciales para acceder a
-                  DentalSys.
-                </Typography>
-              </Box>
+          <Box sx={{ my: 'auto', py: 4, width: '100%', maxWidth: 440, alignSelf: 'center', animation: 'md-aparecer .5s ease-out both' }}>
+            <Typography variant="h4" sx={{ fontSize: { xs: '1.75rem', sm: '2rem' } }}>Te damos la bienvenida</Typography>
+            <Typography color="text.secondary" sx={{ mt: 1, mb: 3.5 }}>Ingresa con tu usuario, correo o RUT.</Typography>
 
-              {sesionExpirada && !error && (
-                <Alert severity="info" sx={{ mb: 3, borderRadius: 2 }}>
-                  Tu sesión expiró. Inicia sesión nuevamente para continuar.
-                </Alert>
-              )}
+            {sesionExpirada && !error && (
+              <Alert severity="info" sx={{ mb: 3, borderRadius: 3 }}>
+                Tu sesión expiró. Inicia sesión nuevamente para continuar.
+              </Alert>
+            )}
 
-              {error && (
-                <Alert
-                  severity="error"
-                  sx={{
-                    mb: 3,
-                    borderRadius: 2,
-                  }}
-                >
-                  {error}
-                </Alert>
-              )}
+            {error && (
+              <Alert severity="error" sx={{ mb: 3, borderRadius: 3 }}>{error}</Alert>
+            )}
 
-              <Box
-                component="form"
-                onSubmit={handleSubmit}
-                noValidate
-              >
-                <Stack spacing={2.5}>
-                  {/* IDENTIFICADOR */}
-                  <TextField
-                    fullWidth
-                    label="RUT, correo o usuario"
-                    name="identifier"
-                    value={formData.identifier}
-                    onChange={handleChange}
-                    autoComplete="username"
-                    disabled={loading}
-                    slotProps={{
-                      input: {
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <PersonOutlineOutlinedIcon
-                              sx={{
-                                color: '#78909c',
-                              }}
-                            />
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                  />
-
-                  {/* CONTRASEÑA */}
-                  <TextField
-                    fullWidth
-                    label="Contraseña"
-                    name="password"
-                    type={
-                      showPassword
-                        ? 'text'
-                        : 'password'
-                    }
-                    value={formData.password}
-                    onChange={handleChange}
-                    autoComplete="current-password"
-                    disabled={loading}
-                    slotProps={{
-                      input: {
-                        startAdornment: (
-                          <InputAdornment position="start">
-                            <LockOutlinedIcon
-                              sx={{
-                                color: '#78909c',
-                              }}
-                            />
-                          </InputAdornment>
-                        ),
-                        endAdornment: (
-                          <InputAdornment position="end">
-                            <IconButton
-                              onClick={() =>
-                                setShowPassword(
-                                  (previous) =>
-                                    !previous
-                                )
-                              }
-                              edge="end"
-                              disabled={loading}
-                              aria-label={
-                                showPassword
-                                  ? 'Ocultar contraseña'
-                                  : 'Mostrar contraseña'
-                              }
-                            >
-                              {showPassword ? (
-                                <VisibilityOffOutlinedIcon />
-                              ) : (
-                                <VisibilityOutlinedIcon />
-                              )}
-                            </IconButton>
-                          </InputAdornment>
-                        ),
-                      },
-                    }}
-                  />
-
-                  {/* RECORDAR USUARIO */}
-                  <FormControlLabel
-                    control={
-                      <Checkbox
-                        checked={rememberUser}
-                        onChange={(event) =>
-                          setRememberUser(
-                            event.target.checked
-                          )
-                        }
-                        disabled={loading}
-                      />
-                    }
-                    label="Recordar usuario"
-                  />
-
-                  {/* BOTÓN */}
-                  <Button
-                    type="submit"
-                    variant="contained"
-                    fullWidth
-                    size="large"
-                    disabled={loading}
-                    startIcon={
-                      loading ? (
-                        <CircularProgress
-                          size={20}
-                          color="inherit"
-                        />
-                      ) : (
-                        <LockOutlinedIcon />
-                      )
-                    }
-                    sx={{
-                      py: 1.5,
-                      borderRadius: 2,
-                      textTransform: 'none',
-                      fontSize: '1rem',
-                      fontWeight: 700,
-                      boxShadow:
-                        '0 8px 20px rgba(25, 118, 210, 0.22)',
-                    }}
-                  >
-                    {loading
-                      ? 'Ingresando...'
-                      : 'Iniciar sesión'}
-                  </Button>
-                </Stack>
-              </Box>
-
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 3, textAlign: 'center' }}>
-                ¿Eres paciente y no tienes cuenta?{' '}
-                <Box
-                  component="button"
-                  type="button"
-                  onClick={() => navigate('/registro')}
-                  sx={{ p: 0, border: 0, bgcolor: 'transparent', color: 'primary.main', fontWeight: 700, font: 'inherit', cursor: 'pointer', textDecoration: 'underline' }}
-                >
-                  Crear cuenta
-                </Box>
-              </Typography>
-
-              <Divider sx={{ my: 4 }} />
-
-              <Stack
-                direction="row"
-                spacing={1.9}
-                sx={{
-                  alignItems: 'flex-start',
-                }}
-              >
-                <SecurityOutlinedIcon
-                  sx={{
-                    color: '#1976d2',
-                    mt: 0.2,
+            <Box component="form" onSubmit={handleSubmit} noValidate>
+              <Stack spacing={2.25}>
+                <TextField
+                  label="Usuario, correo o RUT"
+                  name="identifier"
+                  size="medium"
+                  value={formData.identifier}
+                  onChange={handleChange}
+                  autoComplete="username"
+                  autoFocus={!usuarioRecordado}
+                  disabled={loading}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <PersonOutlineOutlinedIcon sx={{ color: '#7a8aa3' }} />
+                        </InputAdornment>
+                      ),
+                      sx: { borderRadius: 3.5 },
+                    },
                   }}
                 />
 
-                <Box>
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      fontWeight: 700,
-                      color: '#263238',
-                      mb: 0.5,
-                    }}
-                  >
-                    Acceso protegido
-                  </Typography>
+                <TextField
+                  label="Contraseña"
+                  name="password"
+                  size="medium"
+                  type={showPassword ? 'text' : 'password'}
+                  value={formData.password}
+                  onChange={handleChange}
+                  autoComplete="current-password"
+                  autoFocus={Boolean(usuarioRecordado)}
+                  disabled={loading}
+                  slotProps={{
+                    input: {
+                      startAdornment: (
+                        <InputAdornment position="start">
+                          <LockOutlinedIcon sx={{ color: '#7a8aa3' }} />
+                        </InputAdornment>
+                      ),
+                      endAdornment: (
+                        <InputAdornment position="end">
+                          <IconButton
+                            onClick={() => setShowPassword((previo) => !previo)}
+                            edge="end"
+                            disabled={loading}
+                            aria-label={showPassword ? 'Ocultar contraseña' : 'Mostrar contraseña'}
+                          >
+                            {showPassword ? <VisibilityOffOutlinedIcon /> : <VisibilityOutlinedIcon />}
+                          </IconButton>
+                        </InputAdornment>
+                      ),
+                      sx: { borderRadius: 3.5 },
+                    },
+                  }}
+                />
 
-                  <Typography
-                    variant="caption"
-                    color="text.secondary"
-                    sx={{
-                      lineHeight: 1.5,
-                      display: 'block',
-                    }}
-                  >
-                    Tus credenciales son utilizadas
-                    únicamente para autenticarte en el
-                    sistema.
+                <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+                  <FormControlLabel
+                    control={<Checkbox checked={rememberUser} onChange={(event) => setRememberUser(event.target.checked)} disabled={loading} />}
+                    label="Recordar usuario"
+                  />
+                  <Typography variant="body2" color="text.secondary" sx={{ fontWeight: 600 }}>
+                    ¿Problemas? Habla con administración
                   </Typography>
-                </Box>
+                </Stack>
+
+                <Button
+                  type="submit"
+                  variant="contained"
+                  fullWidth
+                  size="large"
+                  disabled={loading}
+                  endIcon={loading ? <CircularProgress size={20} color="inherit" /> : <ArrowForwardRoundedIcon />}
+                  sx={{
+                    height: 54,
+                    borderRadius: 3.5,
+                    fontWeight: 800,
+                    background: GRADIENTE,
+                    boxShadow: '0 18px 36px -16px rgba(37,99,235,.8)',
+                    '& .MuiButton-endIcon': { transition: 'transform .2s' },
+                    '&:hover .MuiButton-endIcon': { transform: 'translateX(3px)' },
+                  }}
+                >
+                  {loading ? 'Ingresando…' : 'Ingresar'}
+                </Button>
               </Stack>
             </Box>
+
+            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.75, my: 3.5, color: '#94a3b8', fontSize: '0.82rem', fontWeight: 700, '&::before, &::after': { content: '""', height: '1px', bgcolor: 'divider', flex: 1 } }}>
+              ¿Eres paciente?
+            </Box>
+
+            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1.5 }}>
+              <Button variant="outlined" startIcon={<PersonAddAltOutlinedIcon />} onClick={() => navigate('/registro')} sx={{ height: 48, borderRadius: 3.5, fontWeight: 700 }}>
+                Crear mi cuenta
+              </Button>
+              <Button variant="outlined" startIcon={<EventAvailableOutlinedIcon />} onClick={() => navigate('/reservar')} sx={{ height: 48, borderRadius: 3.5, fontWeight: 700 }}>
+                Reservar sin cuenta
+              </Button>
+            </Box>
+
+            <Stack direction="row" spacing={1} sx={{ mt: 3.5, justifyContent: 'center', alignItems: 'center', color: '#94a3b8' }}>
+              <LockOutlinedIcon sx={{ fontSize: 16 }} />
+              <Typography variant="caption" sx={{ fontWeight: 600 }}>
+                Conexión protegida · tu sesión se cierra sola después de 1 hora
+              </Typography>
+            </Stack>
           </Box>
         </Box>
-      </Paper>
-    </Box>
+      </Box>
+    </ThemeProvider>
   )
 }
 

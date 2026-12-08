@@ -24,16 +24,6 @@ import SendRoundedIcon from '@mui/icons-material/SendRounded'
 import { apiGet, apiPost, getNombreSesion, getRol, mensajeError } from '../services/api'
 import type { Rol } from '../services/api'
 
-/* =========================================================
-   ASISTENTE DE IA (Gemini) PARA EL PERSONAL
-   - Botón flotante en todas las páginas de gestión.
-   - Solo apoyo administrativo: el backend no le envía datos
-     personales ni clínicos de pacientes.
-   - La conversación se mantiene mientras no se cierre sesión
-     o se recargue la página.
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 const MAX_CARACTERES = 1000
 
@@ -80,12 +70,7 @@ const DESCRIPCION_ROL: Record<Exclude<Rol, 'PACIENTE'>, string> = {
   ODONTOLOGO: 'Tu agenda, tus pendientes y uso del sistema.',
 }
 
-/* ---------- Formato simple de la respuesta (negritas y listas) ---------- */
-
 function textoEnLinea(linea: string): ReactNode[] {
-  // **negrita** y _cursiva_ / *cursiva*.
-  // El guion bajo solo cuenta como cursiva si no está dentro de una palabra
-  // (así GEMINI_API_KEY o nombres_de_archivo se muestran tal cual).
   const partes = linea.split(/(\*\*[^*]+\*\*|(?<![\w])_[^_\n]+_(?![\w])|(?<![\w*])\*[^*\s][^*]*\*(?![\w*]))/g)
 
   return partes.map((parte, i) => {
@@ -165,8 +150,6 @@ function TextoFormateado({ texto }: { texto: string }) {
   return <Box sx={{ fontSize: '0.875rem', lineHeight: 1.55 }}>{bloques}</Box>
 }
 
-/* ---------- Componente principal ---------- */
-
 function AsistenteIA() {
   const rol = getRol()
   const [abierto, setAbierto] = useState(false)
@@ -180,7 +163,6 @@ function AsistenteIA() {
   const finRef = useRef<HTMLDivElement | null>(null)
   const inputRef = useRef<HTMLTextAreaElement | null>(null)
 
-  // Consulta si el asistente está configurado la primera vez que se abre
   useEffect(() => {
     if (!abierto || estado) return
     let activo = true
@@ -196,12 +178,10 @@ function AsistenteIA() {
     }
   }, [abierto, estado])
 
-  // Baja al último mensaje
   useEffect(() => {
     finRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [mensajes, enviando])
 
-  // Enfoca el cuadro de texto al abrir
   useEffect(() => {
     if (abierto) {
       const id = window.setTimeout(() => inputRef.current?.focus(), 250)
@@ -220,7 +200,6 @@ function AsistenteIA() {
     const limpio = pregunta.trim()
     if (!limpio || enviando || !disponible) return
 
-    // Solo los mensajes válidos (sin errores) se envían como historial
     const historial = mensajes
       .filter((m) => !m.error)
       .map(({ rol: r, texto: t }) => ({ rol: r, texto: t }))
@@ -259,7 +238,7 @@ function AsistenteIA() {
       setCopiado(indice)
       window.setTimeout(() => setCopiado(null), 1800)
     } catch {
-      // El navegador no permitió copiar: no se hace nada
+      setCopiado(null)
     }
   }
 
@@ -309,7 +288,6 @@ function AsistenteIA() {
           },
         }}
       >
-        {/* ===== Encabezado ===== */}
         <Box
           sx={{
             px: 2.5,
@@ -347,7 +325,6 @@ function AsistenteIA() {
           </IconButton>
         </Box>
 
-        {/* ===== Mensajes ===== */}
         <Box sx={{ flexGrow: 1, overflowY: 'auto', px: 2, py: 2 }}>
           {!estado && !errorEstado && (
             <Box sx={{ display: 'flex', justifyContent: 'center', py: 6 }}>
@@ -468,7 +445,6 @@ function AsistenteIA() {
           <div ref={finRef} />
         </Box>
 
-        {/* ===== Escribir ===== */}
         <Box sx={{ px: 2, pt: 1.25, pb: 1.5, borderTop: '1px solid #e6eaf2', backgroundColor: '#fff' }}>
           <Box sx={{ display: 'flex', alignItems: 'flex-end', gap: 1 }}>
             <TextField

@@ -27,30 +27,7 @@ import NotesOutlinedIcon from '@mui/icons-material/NotesOutlined'
 
 import { apiGet, apiPut, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
-
-/* =========================================================
-   MIS CITAS (portal del paciente)
-   - Próximas citas y su historial (GET /api/citas/mis-citas).
-   - Puede cancelar una cita futura reservada o confirmada
-     (PUT /api/citas/mis-citas/{id}/cancelar).
-   Se muestra dentro de PortalLayout (encabezado del portal).
-========================================================= */
-
-const C = {
-  navy: '#0a1628',
-  navy2: '#10264a',
-  blue: '#2563eb',
-  blueDark: '#1d4ed8',
-  blueLight: '#60a5fa',
-  cyan: '#22d3ee',
-  ink: '#0b1220',
-  muted: '#526077',
-  line: '#e6eaf2',
-  surface: '#f5f7fb',
-  tint: '#eef4ff',
-}
-
-const GRADIENT = `linear-gradient(135deg, ${C.blue} 0%, ${C.cyan} 100%)`
+import { COLORES, GRADIENTE } from '../tema/tema'
 
 type Estado = 'RESERVADA' | 'CONFIRMADA' | 'COMPLETADA' | 'CANCELADA' | 'NO_ASISTIO'
 
@@ -102,7 +79,6 @@ function MisCitas() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -139,12 +115,12 @@ function MisCitas() {
   return (
     <Box>
           <Card sx={{ boxShadow: '0 40px 80px -50px rgba(11,18,32,.45)' }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, px: { xs: 2, sm: 3 }, pt: 1, borderBottom: `1px solid ${C.line}` }}>
+            <Stack direction={{ xs: 'column', sm: 'row' }} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, px: { xs: 2, sm: 3 }, pt: 1, borderBottom: `1px solid ${COLORES.line}` }}>
               <Tabs value={pestana} onChange={(_, v) => setPestana(v)}>
                 <Tab label={`Próximas (${proximas.length})`} />
                 <Tab label={`Historial (${historial.length})`} />
               </Tabs>
-              <Button startIcon={<AddRoundedIcon />} variant="contained" onClick={() => navigate('/portal/reservar-cita')} sx={{ background: GRADIENT, my: 1, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
+              <Button startIcon={<AddRoundedIcon />} variant="contained" onClick={() => navigate('/portal/reservar-cita')} sx={{ background: GRADIENTE, my: 1, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
                 Reservar hora
               </Button>
             </Stack>
@@ -175,8 +151,8 @@ function MisCitas() {
                     const estado = ESTADOS[c.estado]
                     const cancelable = pestana === 0
                     return (
-                      <Box key={c.idCita} sx={{ display: 'flex', gap: 2, p: 2, borderRadius: 4, border: `1px solid ${C.line}`, flexDirection: { xs: 'column', sm: 'row' } }}>
-                        <Box sx={{ minWidth: 92, textAlign: 'center', py: 1.25, px: 1, borderRadius: 3, bgcolor: c.estado === 'CANCELADA' ? '#f1f5f9' : C.tint, color: c.estado === 'CANCELADA' ? C.muted : C.blue, alignSelf: { xs: 'flex-start', sm: 'stretch' } }}>
+                      <Box key={c.idCita} sx={{ display: 'flex', gap: 2, p: 2, borderRadius: 4, border: `1px solid ${COLORES.line}`, flexDirection: { xs: 'column', sm: 'row' } }}>
+                        <Box sx={{ minWidth: 92, textAlign: 'center', py: 1.25, px: 1, borderRadius: 3, bgcolor: c.estado === 'CANCELADA' ? '#f1f5f9' : COLORES.tint, color: c.estado === 'CANCELADA' ? COLORES.muted : COLORES.blue, alignSelf: { xs: 'flex-start', sm: 'stretch' } }}>
                           <Typography sx={{ fontSize: '.75rem', fontWeight: 700, textTransform: 'uppercase' }}>
                             {inicio.toLocaleDateString('es-CL', { weekday: 'short' })}
                           </Typography>

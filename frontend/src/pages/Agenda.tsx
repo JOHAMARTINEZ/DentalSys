@@ -52,19 +52,9 @@ import { apiGet, apiPost, apiPut, getRol, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import AgendaPorHoras from '../components/agenda/AgendaPorHoras'
+import type { BloqueoGrilla, HorarioGrilla } from '../components/agenda/AgendaPorHoras'
 
-/* =========================================================
-   AGENDA
-   - Vista por día o por semana, con filtros.
-   - Recepción / administración: crear, confirmar, cancelar y
-     reprogramar citas.
-   - Odontólogo: ve solo su agenda y marca asistencia
-     (confirmada, completada, no asistió).
-   - Las horas que se ofrecen salen de GET /api/citas/disponibilidad
-     (horario del odontólogo, bloqueos y citas ya tomadas).
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 
 type Estado = 'RESERVADA' | 'CONFIRMADA' | 'COMPLETADA' | 'CANCELADA' | 'NO_ASISTIO'
@@ -144,8 +134,6 @@ const ESTADOS: Record<Estado, { label: string; color: string; fondo: string }> =
   NO_ASISTIO: { label: 'No asistió', color: '#b91c1c', fondo: '#fee2e2' },
 }
 
-/* ---------- Fechas (siempre en hora local) ---------- */
-
 function aISO(fecha: Date): string {
   return `${fecha.getFullYear()}-${String(fecha.getMonth() + 1).padStart(2, '0')}-${String(fecha.getDate()).padStart(2, '0')}`
 }
@@ -181,10 +169,6 @@ function fechaHoraLarga(fecha: string): string {
   })
 }
 
-/* =========================================================
-   SELECTOR DE HORA (usa la disponibilidad real)
-========================================================= */
-
 interface SelectorHoraProps {
   idOdontologo: number | ''
   idSucursal: number | ''
@@ -201,7 +185,6 @@ function SelectorHora({ idOdontologo, idSucursal, fecha, idMotivo, valor, onChan
 
   useEffect(() => {
     if (!idOdontologo || !idSucursal || !fecha) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       setDatos(null)
       return
     }
@@ -259,10 +242,6 @@ function SelectorHora({ idOdontologo, idSucursal, fecha, idMotivo, valor, onChan
     </Box>
   )
 }
-
-/* =========================================================
-   TARJETA DE CITA
-========================================================= */
 
 function TarjetaCita({ cita, compacta, mostrarOdontologo, onClick }: {
   cita: Cita
@@ -324,10 +303,6 @@ function TarjetaCita({ cita, compacta, mostrarOdontologo, onClick }: {
   )
 }
 
-/* =========================================================
-   PÁGINA
-========================================================= */
-
 function Agenda() {
   const rol = getRol()
   const esOdontologo = rol === 'ODONTOLOGO'
@@ -335,7 +310,7 @@ function Agenda() {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
 
-  const [vista, setVista] = useState<'dia' | 'semana'>('dia')
+  const [vista, setVista] = useState<'horas' | 'dia' | 'semana'>('horas')
   const [fecha, setFecha] = useState(aISO(new Date()))
   const [filtroOdontologo, setFiltroOdontologo] = useState<number | ''>('')
   const [filtroSucursal, setFiltroSucursal] = useState<number | ''>('')
@@ -349,17 +324,16 @@ function Agenda() {
   const [odontologos, setOdontologos] = useState<Odontologo[]>([])
   const [sucursales, setSucursales] = useState<Sucursal[]>([])
   const [motivos, setMotivos] = useState<Motivo[]>([])
+  const [horarios, setHorarios] = useState<HorarioGrilla[]>([])
+  const [bloqueos, setBloqueos] = useState<BloqueoGrilla[]>([])
 
-  // Detalle
   const [detalle, setDetalle] = useState<Cita | null>(null)
   const [historial, setHistorial] = useState<Historial[]>([])
   const [cargandoHistorial, setCargandoHistorial] = useState(false)
 
-  // Cambio de estado
   const [cambio, setCambio] = useState<{ cita: Cita; estado: Estado } | null>(null)
   const [observacion, setObservacion] = useState('')
 
-  // Nueva cita / reprogramar
   const [dialogoNueva, setDialogoNueva] = useState(false)
   const [reprogramando, setReprogramando] = useState<Cita | null>(null)
   const [pacientes, setPacientes] = useState<PacienteOpcion[]>([])
@@ -375,10 +349,8 @@ function Agenda() {
   const [guardando, setGuardando] = useState(false)
   const [aviso, setAviso] = useState('')
 
-  const desde = vista === 'dia' ? fecha : lunesDe(fecha)
-  const hasta = vista === 'dia' ? fecha : sumarDias(lunesDe(fecha), 6)
-
-  /* ---------- Carga ---------- */
+  const desde = vista === 'semana' ? lunesDe(fecha) : fecha
+  const hasta = vista === 'semana' ? sumarDias(lunesDe(fecha), 6) : fecha
 
   const cargarCitas = useCallback(async () => {
     setCargando(true)
@@ -397,7 +369,6 @@ function Agenda() {
   }, [desde, hasta, filtroOdontologo, filtroSucursal, filtroEstado])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargarCitas()
   }, [cargarCitas])
 
@@ -406,27 +377,34 @@ function Agenda() {
       apiGet<Odontologo[]>('/api/odontologos'),
       apiGet<Sucursal[]>('/api/sucursales'),
       apiGet<Motivo[]>('/api/motivos-cita'),
+      apiGet<HorarioGrilla[]>('/api/horarios').catch(() => []),
     ])
-      .then(([o, s, m]) => {
+      .then(([o, s, m, h]) => {
         setOdontologos(o)
         setSucursales(s)
         setMotivos(m)
+        setHorarios(h)
       })
-      .catch(() => {
-        // Las listas son de apoyo: si fallan, la agenda igual se muestra
-      })
+      .catch((err) => setError(mensajeError(err, 'No fue posible cargar los odontólogos y sucursales.')))
   }, [])
 
-  /* ---------- Nueva cita (también desde Pacientes: ?nuevaCita=id) ---------- */
+  useEffect(() => {
+    if (vista !== 'horas') return
+    let activo = true
+    apiGet<BloqueoGrilla[]>(`/api/horarios/bloqueos?desde=${fecha}`)
+      .then((lista) => { if (activo) setBloqueos(lista) })
+      .catch(() => { if (activo) setBloqueos([]) })
+    return () => { activo = false }
+  }, [vista, fecha])
 
-  const abrirNueva = useCallback(async (idPaciente?: number) => {
+  const abrirNueva = useCallback(async (idPaciente?: number, preseleccion?: { idOdontologo: number; idSucursal: number; hora: string }) => {
     setReprogramando(null)
     setPaciente(null)
-    setNSucursal(sucursales.length === 1 ? sucursales[0].idSucursal : '')
-    setNOdontologo('')
+    setNSucursal(preseleccion?.idSucursal ?? (sucursales.length === 1 ? sucursales[0].idSucursal : ''))
+    setNOdontologo(preseleccion?.idOdontologo ?? '')
     setNMotivo('')
     setNFecha(fecha < aISO(new Date()) ? aISO(new Date()) : fecha)
-    setNHora('')
+    setNHora(preseleccion?.hora ?? '')
     setNComentario('')
     setErrorAccion('')
     setDialogoNueva(true)
@@ -445,7 +423,6 @@ function Agenda() {
     const id = Number(searchParams.get('nuevaCita'))
     if (id && gestiona) {
       setSearchParams({}, { replace: true })
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       void abrirNueva(id)
     }
   }, [searchParams, setSearchParams, gestiona, abrirNueva])
@@ -506,8 +483,6 @@ function Agenda() {
     }
   }
 
-  /* ---------- Detalle y estados ---------- */
-
   const abrirDetalle = async (cita: Cita) => {
     setDetalle(cita)
     setHistorial([])
@@ -543,8 +518,6 @@ function Agenda() {
     }
   }
 
-  /* ---------- Datos para mostrar ---------- */
-
   const visibles = useMemo(
     () => citas.filter((c) => !(ocultarCanceladas && c.estado === 'CANCELADA' && filtroEstado !== 'CANCELADA')),
     [citas, ocultarCanceladas, filtroEstado],
@@ -562,24 +535,19 @@ function Agenda() {
     return Array.from({ length: 7 }, (_, i) => sumarDias(lunes, i))
   }, [fecha])
 
-  const mover = (paso: number) => setFecha(sumarDias(fecha, vista === 'dia' ? paso : paso * 7))
+  const mover = (paso: number) => setFecha(sumarDias(fecha, vista === 'semana' ? paso * 7 : paso))
   const hoy = aISO(new Date())
 
-  const tituloRango = vista === 'dia'
-    ? fechaTitulo(fecha, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
-    : `${fechaTitulo(desde, { day: 'numeric', month: 'short' })} – ${fechaTitulo(hasta, { day: 'numeric', month: 'short', year: 'numeric' })}`
+  const tituloRango = vista === 'semana'
+    ? `${fechaTitulo(desde, { day: 'numeric', month: 'short' })} – ${fechaTitulo(hasta, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : fechaTitulo(fecha, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })
 
   const ahora = new Date()
   const yaComenzo = (c: Cita) => new Date(c.fechaHora) <= ahora
   const abierta = (c: Cita) => c.estado === 'RESERVADA' || c.estado === 'CONFIRMADA'
 
-  /* =========================================================
-     RENDER
-  ========================================================= */
-
   return (
     <Box>
-      {/* Encabezado */}
       <EncabezadoPagina
         icono={<CalendarMonthOutlinedIcon />}
         titulo={<Box component="span" sx={{ textTransform: 'capitalize' }}>{tituloRango}</Box>}
@@ -589,8 +557,9 @@ function Agenda() {
         acciones={(
         <>
           <ToggleButtonGroup size="small" exclusive value={vista} onChange={(_, v) => v && setVista(v)}>
-            <ToggleButton value="dia" sx={{ px: 2 }}>Día</ToggleButton>
-            <ToggleButton value="semana" sx={{ px: 2 }}>Semana</ToggleButton>
+            <ToggleButton value="horas" sx={{ px: 1.75 }}>Por horas</ToggleButton>
+            <ToggleButton value="dia" sx={{ px: 1.75 }}>Lista</ToggleButton>
+            <ToggleButton value="semana" sx={{ px: 1.75 }}>Semana</ToggleButton>
           </ToggleButtonGroup>
           <IconButton onClick={() => mover(-1)} aria-label="Anterior"><ChevronLeftRoundedIcon /></IconButton>
           <Button size="small" variant={fecha === hoy ? 'contained' : 'outlined'} startIcon={<TodayRoundedIcon />} onClick={() => setFecha(hoy)}>Hoy</Button>
@@ -605,10 +574,9 @@ function Agenda() {
         )}
       />
 
-      {/* Resumen */}
       <Grid container spacing={2} sx={{ mb: 2.5 }}>
         {[
-          { titulo: vista === 'dia' ? 'Citas del día' : 'Citas de la semana', valor: resumen.total, icono: <CalendarMonthOutlinedIcon /> },
+          { titulo: vista === 'semana' ? 'Citas de la semana' : 'Citas del día', valor: resumen.total, icono: <CalendarMonthOutlinedIcon /> },
           { titulo: 'Por confirmar', valor: resumen.porConfirmar, icono: <PendingActionsOutlinedIcon />, destacado: resumen.porConfirmar > 0 },
           { titulo: 'Confirmadas', valor: resumen.confirmadas, icono: <EventAvailableOutlinedIcon /> },
           { titulo: 'Completadas', valor: resumen.completadas, icono: <TaskAltRoundedIcon /> },
@@ -619,7 +587,6 @@ function Agenda() {
         ))}
       </Grid>
 
-      {/* Filtros */}
       <Card sx={{ p: 2, mb: 2.5 }}>
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ alignItems: { md: 'center' } }}>
           {!esOdontologo && (
@@ -645,12 +612,38 @@ function Agenda() {
           <Tooltip title="Actualizar">
             <IconButton onClick={() => void cargarCitas()} aria-label="Actualizar"><RefreshRoundedIcon /></IconButton>
           </Tooltip>
+          <Box sx={{ flexGrow: 1 }} />
+          <Stack direction="row" sx={{ flexWrap: 'wrap', columnGap: 1.75, rowGap: 0.5 }}>
+            {(['RESERVADA', 'CONFIRMADA', 'COMPLETADA', 'NO_ASISTIO'] as Estado[]).map((e) => (
+              <Stack key={e} direction="row" spacing={0.75} sx={{ alignItems: 'center' }}>
+                <Box sx={{ width: 10, height: 10, borderRadius: '3px', bgcolor: ESTADOS[e].color }} />
+                <Typography variant="caption" sx={{ fontWeight: 700, color: 'text.secondary' }}>{ESTADOS[e].label}</Typography>
+              </Stack>
+            ))}
+          </Stack>
         </Stack>
       </Card>
 
       {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
 
-      {/* ===== Vista día ===== */}
+      {vista === 'horas' && (
+        <AgendaPorHoras
+          fecha={fecha}
+          hoy={hoy}
+          citas={visibles}
+          odontologos={odontologos}
+          horarios={horarios}
+          bloqueos={bloqueos}
+          sucursales={sucursales}
+          filtroOdontologo={filtroOdontologo}
+          filtroSucursal={filtroSucursal}
+          puedeAgendar={gestiona}
+          cargando={cargando}
+          onCita={(c) => void abrirDetalle(c)}
+          onAgendar={(idOdontologo, idSucursal, horaElegida) => void abrirNueva(undefined, { idOdontologo, idSucursal, hora: horaElegida })}
+        />
+      )}
+
       {vista === 'dia' && (
         <Card sx={{ p: { xs: 2, sm: 2.5 } }}>
           {cargando && <Stack spacing={1.25}>{[0, 1, 2].map((i) => <Skeleton key={i} variant="rounded" height={68} />)}</Stack>}
@@ -671,7 +664,6 @@ function Agenda() {
         </Card>
       )}
 
-      {/* ===== Vista semana ===== */}
       {vista === 'semana' && (
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(7, minmax(0, 1fr))' }, gap: 1.5 }}>
           {diasSemana.map((dia) => {
@@ -704,7 +696,6 @@ function Agenda() {
         </Box>
       )}
 
-      {/* ===== Detalle de la cita ===== */}
       <Dialog open={detalle !== null && !dialogoNueva && cambio === null} onClose={alCerrar(() => setDetalle(null), { escape: true })} fullWidth maxWidth="sm">
         {detalle && (
           <>
@@ -799,7 +790,6 @@ function Agenda() {
         )}
       </Dialog>
 
-      {/* ===== Confirmar cambio de estado ===== */}
       <Dialog open={cambio !== null} onClose={alCerrar(() => setCambio(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         {cambio && (
           <>
@@ -835,7 +825,6 @@ function Agenda() {
         )}
       </Dialog>
 
-      {/* ===== Nueva cita / reprogramar ===== */}
       <Dialog open={dialogoNueva} onClose={alCerrar(() => setDialogoNueva(false), { bloqueado: guardando })} fullWidth maxWidth="md">
         <DialogTitle sx={{ fontWeight: 800 }}>
           {reprogramando ? `Reprogramar cita de ${reprogramando.pacienteNombre}` : 'Nueva cita'}

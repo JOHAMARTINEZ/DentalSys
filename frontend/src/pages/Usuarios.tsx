@@ -55,20 +55,12 @@ import type { Rol } from '../services/api'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import PaginacionTabla from '../components/ui/PaginacionTabla'
+import { usePaginacion } from '../components/ui/usePaginacion'
 import VerifiedUserOutlinedIcon from '@mui/icons-material/VerifiedUserOutlined'
 import BadgeOutlinedIcon from '@mui/icons-material/BadgeOutlined'
 import PhonelinkRingOutlinedIcon from '@mui/icons-material/PhonelinkRingOutlined'
 
-/* =========================================================
-   USUARIOS (solo ADMIN)
-   - Lista de todas las cuentas (personal y pacientes).
-   - Crear cuentas del personal: Administrador, Recepcionista
-     u Odontólogo (con especialidad, registro y sucursales).
-   - Editar datos, asignar nueva contraseña, activar/desactivar.
-   Endpoints: /api/usuarios (ver UsuarioController).
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 
 interface SucursalResumen {
@@ -129,15 +121,12 @@ const FORMULARIO_VACIO: Formulario = {
 
 const ROLES_CREABLES: Rol[] = ['ADMIN', 'RECEPCIONISTA', 'ODONTOLOGO']
 
-// Mismos colores que identifican a cada rol en el menú (ver temaRol.ts)
 const COLOR_ROL: Record<Rol, { bg: string; fg: string }> = {
   ADMIN: { bg: '#eef0ff', fg: '#4338ca' },
   RECEPCIONISTA: { bg: '#e8faf7', fg: '#0f766e' },
   ODONTOLOGO: { bg: '#eef4ff', fg: '#1d4ed8' },
   PACIENTE: { bg: '#f1f5f9', fg: '#475569' },
 }
-
-/* ---------- Validación de RUT (igual al backend) ---------- */
 
 function limpiarRut(rut: string): string {
   return rut.replace(/[.\-\s]/g, '').toUpperCase()
@@ -168,8 +157,6 @@ function formatearRut(rut: string): string {
   const cuerpo = limpio.slice(0, -1).replace(/\B(?=(\d{3})+(?!\d))/g, '.')
   return `${cuerpo}-${limpio.slice(-1)}`
 }
-
-/* ---------- Validación del formulario ---------- */
 
 type Errores = Partial<Record<keyof Formulario, string>>
 
@@ -207,10 +194,6 @@ function iniciales(usuario: Usuario): string {
   return `${usuario.nombres.charAt(0)}${usuario.apellidos.charAt(0)}`.toUpperCase()
 }
 
-/* =========================================================
-   PÁGINA
-========================================================= */
-
 function Usuarios() {
   const sesion = getUsuarioSesion()
 
@@ -219,12 +202,10 @@ function Usuarios() {
   const [cargando, setCargando] = useState(true)
   const [errorCarga, setErrorCarga] = useState('')
 
-  // Filtros
   const [busqueda, setBusqueda] = useState('')
   const [filtroRol, setFiltroRol] = useState<Rol | 'TODOS'>('TODOS')
   const [filtroEstado, setFiltroEstado] = useState<'TODOS' | 'ACTIVOS' | 'INACTIVOS'>('TODOS')
 
-  // Diálogo crear / editar
   const [dialogoAbierto, setDialogoAbierto] = useState(false)
   const [editando, setEditando] = useState<Usuario | null>(null)
   const [form, setForm] = useState<Formulario>(FORMULARIO_VACIO)
@@ -233,12 +214,10 @@ function Usuarios() {
   const [guardando, setGuardando] = useState(false)
   const [verPassword, setVerPassword] = useState(false)
 
-  // Diálogo contraseña
   const [usuarioPassword, setUsuarioPassword] = useState<Usuario | null>(null)
   const [nuevaPassword, setNuevaPassword] = useState('')
   const [errorPassword, setErrorPassword] = useState('')
 
-  // Diálogo activar / desactivar
   const [usuarioEstado, setUsuarioEstado] = useState<Usuario | null>(null)
   const [errorEstado, setErrorEstado] = useState('')
 
@@ -262,7 +241,6 @@ function Usuarios() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -286,14 +264,14 @@ function Usuarios() {
     })
   }, [usuarios, busqueda, filtroRol, filtroEstado])
 
+  const pagina = usePaginacion(filtrados, `${busqueda}|${filtroRol}|${filtroEstado}`)
+
   const conteo = useMemo(() => ({
     total: usuarios.length,
     activos: usuarios.filter((u) => u.activo).length,
     personal: usuarios.filter((u) => u.rol !== 'PACIENTE').length,
     pacientes: usuarios.filter((u) => u.rol === 'PACIENTE').length,
   }), [usuarios])
-
-  /* ---------- Crear / editar ---------- */
 
   const abrirCrear = () => {
     setEditando(null)
@@ -380,8 +358,6 @@ function Usuarios() {
     }
   }
 
-  /* ---------- Contraseña ---------- */
-
   const guardarPassword = async () => {
     if (!usuarioPassword) return
     if (nuevaPassword.length < 8) {
@@ -401,8 +377,6 @@ function Usuarios() {
       setGuardando(false)
     }
   }
-
-  /* ---------- Activar / desactivar ---------- */
 
   const confirmarEstado = async () => {
     if (!usuarioEstado) return
@@ -425,13 +399,8 @@ function Usuarios() {
   const creando = editando === null
   const esPacienteEditado = editando?.rol === 'PACIENTE'
 
-  /* =========================================================
-     RENDER
-  ========================================================= */
-
   return (
     <Box>
-      {/* Encabezado */}
       <EncabezadoPagina
         icono={<ManageAccountsOutlinedIcon />}
         titulo="Usuarios del sistema"
@@ -443,7 +412,6 @@ function Usuarios() {
         )}
       />
 
-      {/* Resumen */}
       <Grid container spacing={2} sx={{ mb: 3 }}>
         {[
           { titulo: 'Total de cuentas', valor: conteo.total, icono: <ManageAccountsOutlinedIcon /> },
@@ -464,7 +432,6 @@ function Usuarios() {
       )}
 
       <Card>
-        {/* Filtros */}
         <Stack direction={{ xs: 'column', md: 'row' }} spacing={1.5} sx={{ p: 2 }}>
           <TextField
             placeholder="Buscar por nombre, usuario, correo o RUT"
@@ -505,7 +472,6 @@ function Usuarios() {
           </TextField>
         </Stack>
 
-        {/* Tabla */}
         <TableContainer sx={{ borderTop: '1px solid', borderColor: 'divider' }}>
           <Table sx={{ minWidth: 860 }}>
             <TableHead>
@@ -540,7 +506,7 @@ function Usuarios() {
               )}
 
               {!cargando &&
-                filtrados.map((usuario) => {
+                pagina.visibles.map((usuario) => {
                   const esYo = usuario.username === sesion.username
                   return (
                     <TableRow key={usuario.idUsuario} hover sx={{ opacity: usuario.activo ? 1 : 0.6 }}>
@@ -622,9 +588,9 @@ function Usuarios() {
             </TableBody>
           </Table>
         </TableContainer>
+        <PaginacionTabla {...pagina.props} />
       </Card>
 
-      {/* ===== Diálogo crear / editar ===== */}
       <Dialog open={dialogoAbierto} onClose={alCerrar(() => setDialogoAbierto(false), { bloqueado: guardando })} fullWidth maxWidth="md">
         <Box component="form" onSubmit={guardar} noValidate>
           <DialogTitle sx={{ fontWeight: 800 }}>
@@ -769,7 +735,6 @@ function Usuarios() {
         </Box>
       </Dialog>
 
-      {/* ===== Diálogo nueva contraseña ===== */}
       <Dialog open={usuarioPassword !== null} onClose={alCerrar(() => setUsuarioPassword(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>Asignar nueva contraseña</DialogTitle>
         <DialogContent>
@@ -807,7 +772,6 @@ function Usuarios() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Diálogo activar / desactivar ===== */}
       <Dialog open={usuarioEstado !== null} onClose={alCerrar(() => setUsuarioEstado(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>
           {usuarioEstado?.activo ? 'Desactivar usuario' : 'Activar usuario'}

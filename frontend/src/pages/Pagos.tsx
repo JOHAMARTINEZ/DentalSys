@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 
 import Alert from '@mui/material/Alert'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -43,17 +44,9 @@ import { imprimirComprobante } from '../services/imprimir'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import PaginacionTabla from '../components/ui/PaginacionTabla'
+import { usePaginacion } from '../components/ui/usePaginacion'
 
-/* =========================================================
-   PAGOS Y COMPROBANTES (recepción y administración)
-   - Lista de pagos por rango de fechas, con totales.
-   - Registrar pago de un presupuesto aceptado o de una
-     atención cerrada (según lo pendiente del paciente).
-   - Anular con motivo (el comprobante también se anula).
-   - Reimprimir comprobantes.
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
@@ -118,7 +111,6 @@ function Pagos() {
   const [cargando, setCargando] = useState(true)
   const [error, setError] = useState('')
 
-  // Nuevo pago
   const [dlgNuevo, setDlgNuevo] = useState(false)
   const [pacientes, setPacientes] = useState<PacienteOpcion[]>([])
   const [paciente, setPaciente] = useState<PacienteOpcion | null>(null)
@@ -129,7 +121,6 @@ function Pagos() {
   const [medio, setMedio] = useState('EFECTIVO')
   const [observacion, setObservacion] = useState('')
 
-  // Anular
   const [anulando, setAnulando] = useState<Pago | null>(null)
   const [motivo, setMotivo] = useState('')
 
@@ -137,7 +128,6 @@ function Pagos() {
   const [guardando, setGuardando] = useState(false)
   const [aviso, setAviso] = useState('')
 
-  // Pago recién registrado (para ofrecer imprimir el comprobante)
   const [registrado, setRegistrado] = useState<Pago | null>(null)
   const pacienteActual = useRef<number | null>(null)
 
@@ -165,9 +155,10 @@ function Pagos() {
   }, [desde, hasta, filtroEstado])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
+
+  const [searchParams, setSearchParams] = useSearchParams()
 
   const visibles = useMemo(() => {
     const texto = busqueda.trim().toLowerCase()
@@ -176,6 +167,8 @@ function Pagos() {
       || p.pacienteRut.toLowerCase().includes(texto)
       || (p.folio ?? '').toLowerCase().includes(texto))
   }, [pagos, busqueda])
+
+  const pagina = usePaginacion(visibles, `${busqueda}|${desde}|${hasta}|${filtroEstado}`)
 
   const resumen = useMemo(() => {
     const vigentes = pagos.filter((p) => p.estado === 'PAGADO')
@@ -189,9 +182,7 @@ function Pagos() {
     }
   }, [pagos])
 
-  /* ---------- Nuevo pago ---------- */
-
-  const abrirNuevo = async () => {
+  const abrirNuevo = async (idPaciente?: number) => {
     setPaciente(null)
     setPendientes([])
     setElegido(null)
@@ -200,14 +191,26 @@ function Pagos() {
     setObservacion('')
     setErrorDialogo('')
     setDlgNuevo(true)
-    if (pacientes.length === 0) {
+    let lista = pacientes
+    if (lista.length === 0) {
       try {
-        setPacientes(await apiGet<PacienteOpcion[]>('/api/pacientes'))
+        lista = await apiGet<PacienteOpcion[]>('/api/pacientes')
+        setPacientes(lista)
       } catch (err) {
         setErrorDialogo(mensajeError(err, 'No fue posible cargar los pacientes.'))
+        return
       }
     }
+    const elegidoInicial = idPaciente ? lista.find((x) => x.idPaciente === idPaciente) : undefined
+    if (elegidoInicial) await elegirPaciente(elegidoInicial)
   }
+
+  useEffect(() => {
+    const id = Number(searchParams.get('idPaciente'))
+    if (!id) return
+    setSearchParams({}, { replace: true })
+    void abrirNuevo(id)
+  })
 
   const elegirPaciente = async (p: PacienteOpcion | null) => {
     setPaciente(p)
@@ -254,8 +257,6 @@ function Pagos() {
     }
   }
 
-  /* ---------- Anular ---------- */
-
   const confirmarAnulacion = async () => {
     if (!anulando) return
     if (!motivo.trim()) { setErrorDialogo('Indica el motivo de la anulación.'); return }
@@ -272,10 +273,6 @@ function Pagos() {
       setGuardando(false)
     }
   }
-
-  /* =========================================================
-     RENDER
-  ========================================================= */
 
   return (
     <Box>
@@ -348,7 +345,7 @@ function Pagos() {
                   </TableCell>
                 </TableRow>
               )}
-              {!cargando && visibles.map((p) => (
+              {!cargando && pagina.visibles.map((p) => (
                 <TableRow key={p.idPago} hover sx={{ opacity: p.estado === 'ANULADO' ? 0.6 : 1 }}>
                   <TableCell sx={{ fontWeight: 700, whiteSpace: 'nowrap' }}>
                     {p.folio}
@@ -384,9 +381,9 @@ function Pagos() {
             </TableBody>
           </Table>
         </TableContainer>
+        <PaginacionTabla {...pagina.props} />
       </Card>
 
-      {/* ===== Registrar pago ===== */}
       <Dialog open={dlgNuevo} onClose={alCerrar(() => setDlgNuevo(false), { bloqueado: guardando })} fullWidth maxWidth="sm">
         <DialogTitle sx={{ fontWeight: 800 }}>Registrar pago</DialogTitle>
         <DialogContent dividers>
@@ -461,7 +458,6 @@ function Pagos() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Anular ===== */}
       <Dialog open={anulando !== null} onClose={alCerrar(() => setAnulando(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>Anular pago</DialogTitle>
         <DialogContent>
@@ -481,7 +477,6 @@ function Pagos() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Pago registrado ===== */}
       <Dialog open={registrado !== null} onClose={alCerrar(() => setRegistrado(null), { escape: true })} fullWidth maxWidth="xs">
         {registrado && (
           <>

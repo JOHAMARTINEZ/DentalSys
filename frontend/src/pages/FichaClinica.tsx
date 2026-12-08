@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 
 import Alert from '@mui/material/Alert'
 import Autocomplete from '@mui/material/Autocomplete'
@@ -24,8 +24,6 @@ import Stack from '@mui/material/Stack'
 import Tab from '@mui/material/Tab'
 import Tabs from '@mui/material/Tabs'
 import TextField from '@mui/material/TextField'
-import ToggleButton from '@mui/material/ToggleButton'
-import ToggleButtonGroup from '@mui/material/ToggleButtonGroup'
 import Tooltip from '@mui/material/Tooltip'
 import Typography from '@mui/material/Typography'
 
@@ -39,21 +37,26 @@ import DescriptionOutlinedIcon from '@mui/icons-material/DescriptionOutlined'
 import EventOutlinedIcon from '@mui/icons-material/EventOutlined'
 import PlaceOutlinedIcon from '@mui/icons-material/PlaceOutlined'
 import PersonSearchOutlinedIcon from '@mui/icons-material/PersonSearchOutlined'
+import MedicationOutlinedIcon from '@mui/icons-material/MedicationOutlined'
+import HealthAndSafetyOutlinedIcon from '@mui/icons-material/HealthAndSafetyOutlined'
+import MedicalServicesOutlinedIcon from '@mui/icons-material/MedicalServicesOutlined'
+import HistoryOutlinedIcon from '@mui/icons-material/HistoryOutlined'
+import RequestQuoteOutlinedIcon from '@mui/icons-material/RequestQuoteOutlined'
+import PrintOutlinedIcon from '@mui/icons-material/PrintOutlined'
+import OpenInNewRoundedIcon from '@mui/icons-material/OpenInNewRounded'
 
-import { apiDelete, apiGet, apiPost, apiPut, getUsuarioSesion, mensajeError } from '../services/api'
+import { apiDelete, apiGet, apiPost, apiPut, getRol, getUsuarioSesion, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
+import { imprimirPresupuesto } from '../services/imprimir'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
+import Odontograma from '../components/odontograma/Odontograma'
+import SelectorPiezas from '../components/odontograma/SelectorPiezas'
+import { construirRegistros, tipoDeTratamiento } from '../components/odontograma/registros'
+import type { RegistroPieza } from '../components/odontograma/registros'
+import { esTemporal } from '../components/odontograma/geometria'
+import type { Denticion } from '../components/odontograma/geometria'
+import { temaDeRol } from '../components/layout/temaRol'
 
-/* =========================================================
-   FICHA CLÍNICA (solo odontólogo)
-   - Buscar paciente, ver/editar antecedentes y alergias.
-   - Atenciones: registrar (desde una cita o sin cita),
-     tratamientos realizados y piezas dentales (odontograma).
-   - Borrador editable -> Cerrada (no se modifica).
-   Endpoints: /api/fichas, /api/atenciones, /api/tratamientos
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
@@ -111,6 +114,22 @@ interface Atencion {
   tratamientos: TratamientoDetalle[]
 }
 
+interface Presupuesto {
+  idPresupuesto: number
+  fechaEmision: string
+  fechaVencimiento: string
+  estado: string
+  montoTotal: number
+  totalAbonado: number
+  saldoPendiente: number
+  pacienteNombre: string
+  pacienteRut: string
+  idOdontologo: number
+  odontologoNombre: string
+  sucursalNombre: string
+  tratamientos: TratamientoDetalle[]
+}
+
 interface Tratamiento {
   idTratamiento: number
   nombre: string
@@ -122,6 +141,8 @@ interface CitaOpcion {
   fechaHora: string
   estado: string
   tipoAtencion: string | null
+  idOdontologo: number
+  odontologoNombre: string
   sucursalNombre: string
   idAtencion: number | null
 }
@@ -139,170 +160,64 @@ interface Fila {
   piezas: Pieza[]
 }
 
+const ESTADO_PRESUPUESTO: Record<string, { texto: string; fondo: string; color: string }> = {
+  PENDIENTE: { texto: 'Pendiente', fondo: '#fff7ed', color: '#c2410c' },
+  ACEPTADO: { texto: 'Aceptado', fondo: '#ecfdf5', color: '#047857' },
+  RECHAZADO: { texto: 'Rechazado', fondo: '#fef2f2', color: '#b91c1c' },
+  VENCIDO: { texto: 'Vencido', fondo: '#f1f5f9', color: '#475569' },
+  ANULADO: { texto: 'Anulado', fondo: '#f1f5f9', color: '#64748b' },
+}
+
+const TRATAMIENTOS_POR_PIEZA = ['restauracion', 'sellante', 'endodoncia', 'corona', 'exodoncia', 'implante', 'espiga']
+
 function fechaHora(valor: string): string {
   return new Date(valor).toLocaleString('es-CL', {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
   })
 }
 
-/* =========================================================
-   ODONTOGRAMA (notación FDI)
-========================================================= */
-
-const PERMANENTES = {
-  superior: ['18', '17', '16', '15', '14', '13', '12', '11', '21', '22', '23', '24', '25', '26', '27', '28'],
-  inferior: ['48', '47', '46', '45', '44', '43', '42', '41', '31', '32', '33', '34', '35', '36', '37', '38'],
-}
-const TEMPORALES = {
-  superior: ['55', '54', '53', '52', '51', '61', '62', '63', '64', '65'],
-  inferior: ['85', '84', '83', '82', '81', '71', '72', '73', '74', '75'],
-}
-const SUPERFICIES = ['O', 'M', 'D', 'V', 'P', 'L']
-const NOMBRE_SUPERFICIE: Record<string, string> = {
-  O: 'Oclusal', M: 'Mesial', D: 'Distal', V: 'Vestibular', P: 'Palatino', L: 'Lingual',
+function fechaDia(valor: string): string {
+  return new Date(`${valor.slice(0, 10)}T00:00:00`).toLocaleDateString('es-CL')
 }
 
-function Odontograma({ piezas, onChange, soloLectura }: {
-  piezas: Pieza[]
-  onChange: (p: Pieza[]) => void
-  soloLectura?: boolean
-}) {
-  const [denticion, setDenticion] = useState<'permanente' | 'temporal'>(
-    piezas.some((p) => Number(p.pieza[0]) >= 5) ? 'temporal' : 'permanente',
-  )
-  const arcadas = denticion === 'permanente' ? PERMANENTES : TEMPORALES
-  const elegidas = new Set(piezas.map((p) => p.pieza))
-
-  const alternar = (pieza: string) => {
-    if (soloLectura) return
-    onChange(elegidas.has(pieza)
-      ? piezas.filter((p) => p.pieza !== pieza)
-      : [...piezas, { pieza, superficies: null }].sort((a, b) => a.pieza.localeCompare(b.pieza)))
-  }
-
-  const alternarSuperficie = (pieza: string, sup: string) => {
-    if (soloLectura) return
-    onChange(piezas.map((p) => {
-      if (p.pieza !== pieza) return p
-      const actuales = (p.superficies ?? '').split(',').filter(Boolean)
-      const nuevas = actuales.includes(sup) ? actuales.filter((s) => s !== sup) : [...actuales, sup]
-      return { ...p, superficies: nuevas.length ? SUPERFICIES.filter((s) => nuevas.includes(s)).join(',') : null }
-    }))
-  }
-
-  const fila = (lista: string[]) => (
-    <Box sx={{ display: 'flex', justifyContent: 'center', gap: 0.5, flexWrap: 'wrap' }}>
-      {lista.map((pieza, i) => {
-        const activa = elegidas.has(pieza)
-        return (
-          <Box key={pieza} sx={{ display: 'flex' }}>
-            {i === lista.length / 2 && <Box sx={{ width: 10, borderLeft: '2px dashed', borderColor: 'divider', ml: 0.5 }} />}
-            <Box
-              component="button"
-              type="button"
-              onClick={() => alternar(pieza)}
-              disabled={soloLectura}
-              sx={{
-                all: 'unset',
-                cursor: soloLectura ? 'default' : 'pointer',
-                width: 36,
-                height: 44,
-                borderRadius: '10px 10px 14px 14px',
-                display: 'grid',
-                placeItems: 'center',
-                fontWeight: 800,
-                fontSize: '0.78rem',
-                border: '2px solid',
-                borderColor: activa ? 'transparent' : '#d6deeb',
-                color: activa ? '#fff' : '#526077',
-                background: activa ? GRADIENT : '#fff',
-                transition: 'all .15s',
-                '&:hover': soloLectura ? {} : { borderColor: 'primary.light' },
-              }}
-            >
-              {pieza}
-            </Box>
-          </Box>
-        )
-      })}
-    </Box>
-  )
-
-  return (
-    <Box>
-      {!soloLectura && (
-        <ToggleButtonGroup size="small" exclusive value={denticion} onChange={(_, v) => v && setDenticion(v)} sx={{ mb: 2 }}>
-          <ToggleButton value="permanente">Permanente</ToggleButton>
-          <ToggleButton value="temporal">Temporal</ToggleButton>
-        </ToggleButtonGroup>
-      )}
-      <Stack spacing={1.5} sx={{ p: 2, borderRadius: 3, bgcolor: '#f8fafc', border: '1px solid', borderColor: 'divider' }}>
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Superior</Typography>
-        {fila(arcadas.superior)}
-        <Divider />
-        {fila(arcadas.inferior)}
-        <Typography variant="caption" color="text.secondary" sx={{ textAlign: 'center' }}>Inferior</Typography>
-      </Stack>
-
-      {piezas.length > 0 && (
-        <Stack spacing={1} sx={{ mt: 2 }}>
-          <Typography variant="body2" sx={{ fontWeight: 700 }}>Superficies (opcional)</Typography>
-          {piezas.map((p) => (
-            <Stack key={p.pieza} direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
-              <Chip label={`Pieza ${p.pieza}`} color="primary" size="small" sx={{ minWidth: 80 }} />
-              {SUPERFICIES.map((s) => {
-                const activa = (p.superficies ?? '').split(',').includes(s)
-                return (
-                  <Tooltip key={s} title={NOMBRE_SUPERFICIE[s]}>
-                    <Chip
-                      label={s}
-                      size="small"
-                      variant={activa ? 'filled' : 'outlined'}
-                      color={activa ? 'secondary' : 'default'}
-                      onClick={soloLectura ? undefined : () => alternarSuperficie(p.pieza, s)}
-                    />
-                  </Tooltip>
-                )
-              })}
-            </Stack>
-          ))}
-        </Stack>
-      )}
-    </Box>
-  )
+function recortar(texto: string, largo: number): string {
+  return texto.length > largo ? `${texto.slice(0, largo - 1).trimEnd()}…` : texto
 }
 
-/* =========================================================
-   PÁGINA
-========================================================= */
+function claveLocal(fecha: Date): string {
+  const dos = (n: number) => String(n).padStart(2, '0')
+  return `${fecha.getFullYear()}-${dos(fecha.getMonth() + 1)}-${dos(fecha.getDate())}T${dos(fecha.getHours())}:${dos(fecha.getMinutes())}`
+}
 
 let contadorFilas = 0
 const nuevaFila = (): Fila => ({ clave: ++contadorFilas, idTratamiento: '', cantidad: '1', costo: '', piezas: [] })
 
 function FichaClinica() {
   const sesion = getUsuarioSesion()
+  const navigate = useNavigate()
   const [searchParams, setSearchParams] = useSearchParams()
+  const temaRol = temaDeRol(getRol())
 
   const [pacientes, setPacientes] = useState<PacienteOpcion[]>([])
   const [paciente, setPaciente] = useState<PacienteOpcion | null>(null)
 
   const [ficha, setFicha] = useState<Ficha | null>(null)
   const [atenciones, setAtenciones] = useState<Atencion[]>([])
+  const [presupuestos, setPresupuestos] = useState<Presupuesto[]>([])
+  const [proximaCita, setProximaCita] = useState<CitaOpcion | null>(null)
   const [cargando, setCargando] = useState(false)
   const [error, setError] = useState('')
   const [pestana, setPestana] = useState(0)
+  const [presupuestoResaltado, setPresupuestoResaltado] = useState<number | null>(null)
 
-  // Antecedentes
   const [antecedentes, setAntecedentes] = useState('')
   const [alergias, setAlergias] = useState('')
   const [observacionesFicha, setObservacionesFicha] = useState('')
   const [guardandoFicha, setGuardandoFicha] = useState(false)
 
-  // Catálogos
   const [catalogo, setCatalogo] = useState<Tratamiento[]>([])
   const [misSucursales, setMisSucursales] = useState<Sucursal[]>([])
 
-  // Editor de atención
   const [editor, setEditor] = useState(false)
   const [editando, setEditando] = useState<Atencion | null>(null)
   const [citas, setCitas] = useState<CitaOpcion[]>([])
@@ -321,12 +236,8 @@ function FichaClinica() {
   const [verAtencion, setVerAtencion] = useState<Atencion | null>(null)
   const [aviso, setAviso] = useState('')
 
-  // Cambio de paciente con antecedentes sin guardar
   const [pacientePendiente, setPacientePendiente] = useState<PacienteOpcion | null | undefined>(undefined)
-  // Evita mostrar la ficha de otro paciente si se cambia rápido
   const pacienteActual = useRef<number | null>(null)
-
-  /* ---------- Carga inicial ---------- */
 
   useEffect(() => {
     Promise.all([
@@ -349,10 +260,11 @@ function FichaClinica() {
     setCargando(true)
     setError('')
     try {
-      const [f, a, c] = await Promise.all([
+      const [f, a, c, pr] = await Promise.all([
         apiGet<Ficha>(`/api/fichas/paciente/${idPaciente}`),
         apiGet<Atencion[]>(`/api/atenciones?idPaciente=${idPaciente}`),
         apiGet<CitaOpcion[]>(`/api/citas?idPaciente=${idPaciente}`),
+        apiGet<Presupuesto[]>(`/api/presupuestos?idPaciente=${idPaciente}`),
       ])
       if (pacienteActual.current !== idPaciente) return
       setFicha(f)
@@ -360,7 +272,13 @@ function FichaClinica() {
       setAlergias(f.alergias ?? '')
       setObservacionesFicha(f.observaciones ?? '')
       setAtenciones(a)
+      setPresupuestos(pr)
       setCitas(c.filter((x) => !x.idAtencion && ['RESERVADA', 'CONFIRMADA', 'COMPLETADA'].includes(x.estado)))
+      const ahora = claveLocal(new Date())
+      const futuras = c
+        .filter((x) => ['RESERVADA', 'CONFIRMADA'].includes(x.estado) && x.fechaHora.slice(0, 16) >= ahora)
+        .sort((x, y) => x.fechaHora.localeCompare(y.fechaHora))
+      setProximaCita(futuras[0] ?? null)
     } catch (err) {
       if (pacienteActual.current === idPaciente) setError(mensajeError(err, 'No fue posible cargar la ficha.'))
     } finally {
@@ -370,30 +288,43 @@ function FichaClinica() {
 
   useEffect(() => {
     if (paciente) {
-      // eslint-disable-next-line react-hooks/set-state-in-effect
       void cargarPaciente(paciente.idPaciente)
     } else {
       pacienteActual.current = null
       setFicha(null)
       setAtenciones([])
+      setPresupuestos([])
+      setProximaCita(null)
     }
   }, [paciente, cargarPaciente])
 
-  /* ---------- Editor ---------- */
+  const registros = useMemo<RegistroPieza[]>(
+    () => construirRegistros(atenciones, presupuestos),
+    [atenciones, presupuestos],
+  )
 
-  const abrirNueva = useCallback((cita?: number) => {
+  const denticionInicial: Denticion | undefined =
+    ficha && ficha.edad !== null && ficha.edad < 12 && registros.some((r) => esTemporal(r.pieza))
+      ? 'temporal'
+      : undefined
+
+  const citaDeHoy = useCallback(() => {
+    const hoy = claveLocal(new Date()).slice(0, 10)
+    return citas.find((c) => c.fechaHora.startsWith(hoy) && c.idOdontologo === sesion.idUsuario && c.estado !== 'COMPLETADA')
+  }, [citas, sesion.idUsuario])
+
+  const abrirNueva = useCallback((cita?: number, inicial?: { filas?: Fila[]; observaciones?: string }) => {
     setEditando(null)
     setIdCita(cita ?? '')
     setIdSucursal(misSucursales.length === 1 ? misSucursales[0].idSucursal : '')
     setDiagnostico('')
-    setObservaciones('')
+    setObservaciones(inicial?.observaciones ?? '')
     setIndicaciones('')
-    setFilas([nuevaFila()])
+    setFilas(inicial?.filas?.length ? inicial.filas : [nuevaFila()])
     setErrorEditor('')
     setEditor(true)
   }, [misSucursales])
 
-  // Desde la agenda: ?idPaciente=X&idCita=Y
   useEffect(() => {
     const idPaciente = Number(searchParams.get('idPaciente'))
     if (!idPaciente || pacientes.length === 0) return
@@ -401,10 +332,42 @@ function FichaClinica() {
     if (!encontrado) return
     const cita = Number(searchParams.get('idCita'))
     setSearchParams({}, { replace: true })
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPaciente(encontrado)
+    setPestana(0)
     if (cita) abrirNueva(cita)
   }, [searchParams, setSearchParams, pacientes, abrirNueva])
+
+  const registrarDesdeOdontograma = (pieza: string, plan: RegistroPieza[]) => {
+    const filasPlan: Fila[] = plan.map((r) => {
+      const base = catalogo.find((t) => t.idTratamiento === r.idTratamiento)?.costoBase
+      const costo = r.estadoPresupuesto === 'ACEPTADO' ? 0 : r.monto ?? base ?? 0
+      return {
+        clave: ++contadorFilas,
+        idTratamiento: r.idTratamiento,
+        cantidad: '1',
+        costo: String(Math.round(costo)),
+        piezas: [{ pieza, superficies: r.superficies }],
+      }
+    })
+    const aceptados = [...new Set(plan.filter((r) => r.estadoPresupuesto === 'ACEPTADO').map((r) => r.idPresupuesto))]
+    abrirNueva(citaDeHoy()?.idCita, {
+      filas: filasPlan.length ? filasPlan : [{ ...nuevaFila(), piezas: [{ pieza, superficies: null }] }],
+      observaciones: aceptados.length ? `Incluido en presupuesto N° ${aceptados.join(', ')}` : '',
+    })
+  }
+
+  const verPresupuesto = (idPresupuesto: number) => {
+    setPresupuestoResaltado(idPresupuesto)
+    setPestana(2)
+  }
+
+  useEffect(() => {
+    if (pestana !== 2 || presupuestoResaltado === null) return
+    const nodo = document.getElementById(`presupuesto-${presupuestoResaltado}`)
+    nodo?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    const t = setTimeout(() => setPresupuestoResaltado(null), 2600)
+    return () => clearTimeout(t)
+  }, [pestana, presupuestoResaltado])
 
   const abrirEdicion = (a: Atencion) => {
     setEditando(a)
@@ -428,6 +391,8 @@ function FichaClinica() {
 
   const cambiarFila = (clave: number, cambios: Partial<Fila>) =>
     setFilas((lista) => lista.map((f) => (f.clave === clave ? { ...f, ...cambios } : f)))
+
+  const nombreTratamiento = (id: number | '') => catalogo.find((t) => t.idTratamiento === id)?.nombre ?? ''
 
   const total = useMemo(
     () => filas.reduce((suma, f) => suma + (Number(f.cantidad) || 0) * (Number(f.costo) || 0), 0),
@@ -454,14 +419,26 @@ function FichaClinica() {
 
   const validarEditor = (): string => {
     if (!editando && !idCita && !idSucursal) return 'Selecciona la cita o la sucursal de la atención.'
-    for (const f of filas.filter((x) => x.idTratamiento !== '')) {
+    const usadas = filas.filter((x) => x.idTratamiento !== '')
+    const ids = usadas.map((x) => x.idTratamiento)
+    if (new Set(ids).size !== ids.length) return 'Hay un tratamiento repetido. Agrega todas sus piezas en una sola fila.'
+    for (const f of usadas) {
       if (!(Number(f.cantidad) >= 1)) return 'Revisa la cantidad de los tratamientos.'
       if (f.costo === '' || Number(f.costo) < 0) return 'Revisa el costo de los tratamientos.'
     }
     return ''
   }
 
-  /** Guarda el borrador y devuelve la atención guardada. */
+  const validarCierre = (): string => {
+    const sinPieza = filas.find((f) => f.idTratamiento !== '' && f.piezas.length === 0
+      && TRATAMIENTOS_POR_PIEZA.includes(tipoDeTratamiento(nombreTratamiento(f.idTratamiento))))
+    if (sinPieza) return `Antes de cerrar, indica en qué pieza se realizó: ${nombreTratamiento(sinPieza.idTratamiento)}.`
+    if (!diagnostico.trim() && filas.every((f) => f.idTratamiento === '')) {
+      return 'Registra al menos un diagnóstico o un tratamiento antes de cerrar la atención.'
+    }
+    return ''
+  }
+
   const guardarBorrador = async (): Promise<Atencion | null> => {
     const problema = validarEditor()
     if (problema) { setErrorEditor(problema); return null }
@@ -487,6 +464,16 @@ function FichaClinica() {
     }
   }
 
+  const pedirCierre = () => {
+    const problema = validarEditor() || validarCierre()
+    if (problema) {
+      setErrorEditor(problema)
+      return
+    }
+    setErrorEditor('')
+    setConfirmarCierre(true)
+  }
+
   const cerrar = async () => {
     setGuardando(true)
     setErrorEditor('')
@@ -494,7 +481,7 @@ function FichaClinica() {
       const guardada = await guardarBorrador()
       if (!guardada) { setConfirmarCierre(false); return }
       await apiPut(`/api/atenciones/${guardada.idAtencion}/cerrar`)
-      setAviso('Atención cerrada. La cita quedó como completada.')
+      setAviso(guardada.idCita ? 'Atención cerrada. La cita quedó como completada.' : 'Atención cerrada y registrada en la ficha.')
       setConfirmarCierre(false)
       setEditor(false)
       if (paciente) await cargarPaciente(paciente.idPaciente)
@@ -523,8 +510,6 @@ function FichaClinica() {
     }
   }
 
-  /* ---------- Antecedentes ---------- */
-
   const guardarFicha = async () => {
     if (!paciente) return
     setGuardandoFicha(true)
@@ -548,7 +533,6 @@ function FichaClinica() {
     alergias !== (ficha.alergias ?? '') ||
     observacionesFicha !== (ficha.observaciones ?? ''))
 
-  /** Cambia de paciente; si hay antecedentes sin guardar, pide confirmación. */
   const cambiarPaciente = (nuevo: PacienteOpcion | null) => {
     if (nuevo?.idPaciente === paciente?.idPaciente) return
     if (fichaModificada) {
@@ -560,18 +544,17 @@ function FichaClinica() {
   }
 
   const filaActual = filas.find((f) => f.clave === filaPiezas)
+  const tipoFilaActual = filaActual ? tipoDeTratamiento(nombreTratamiento(filaActual.idTratamiento)) : 'otro'
   const esPropia = (a: Atencion) => a.idOdontologo === sesion.idUsuario
-
-  /* =========================================================
-     RENDER
-  ========================================================= */
+  const ultimaAtencion = atenciones.find((a) => a.estado === 'CERRADA')
+  const presupuestosVigentes = presupuestos.filter((p) => p.estado === 'PENDIENTE' || p.estado === 'ACEPTADO').length
 
   return (
     <Box>
       <EncabezadoPagina
         icono={<DescriptionOutlinedIcon />}
         titulo="Ficha clínica"
-        descripcion="Antecedentes del paciente, odontograma y registro de atenciones."
+        descripcion="Odontograma, antecedentes y registro de atenciones del paciente."
         acciones={(
           <Autocomplete
             options={pacientes}
@@ -596,45 +579,92 @@ function FichaClinica() {
         </Card>
       )}
 
-      {paciente && cargando && <Skeleton variant="rounded" height={320} />}
+      {paciente && cargando && (
+        <Stack spacing={2}>
+          <Skeleton variant="rounded" height={112} sx={{ borderRadius: 4 }} />
+          <Skeleton variant="rounded" height={420} sx={{ borderRadius: 4 }} />
+        </Stack>
+      )}
 
       {paciente && !cargando && ficha && (
-        <>
-          {/* Encabezado del paciente */}
+        <Box sx={{ animation: 'md-aparecer .3s ease-out' }}>
           <Card sx={{ p: { xs: 2.5, sm: 3 }, mb: 2.5 }}>
-            <Stack direction={{ xs: 'column', sm: 'row' }} spacing={2} sx={{ alignItems: { sm: 'center' } }}>
-              <Avatar sx={{ width: 56, height: 56, fontWeight: 800, background: GRADIENT }}>
+            <Stack direction={{ xs: 'column', md: 'row' }} spacing={2.25} sx={{ alignItems: { md: 'center' } }}>
+              <Avatar sx={{ width: 56, height: 56, fontWeight: 800, borderRadius: 4, background: GRADIENT }}>
                 {`${paciente.nombres.charAt(0)}${paciente.apellidos.charAt(0)}`.toUpperCase()}
               </Avatar>
-              <Box sx={{ flexGrow: 1 }}>
+              <Box sx={{ flexGrow: 1, minWidth: 0 }}>
                 <Typography variant="h6">{ficha.pacienteNombre}</Typography>
                 <Typography variant="body2" color="text.secondary">
                   {ficha.rut} · {ficha.edad ?? '—'} años{ficha.telefono ? ` · ${ficha.telefono}` : ''}
                   {ficha.apoderadoNombre ? ` · Apoderado: ${ficha.apoderadoNombre}` : ''}
                 </Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {ficha.idFicha ? `Ficha abierta el ${new Date(`${ficha.fechaApertura}T00:00:00`).toLocaleDateString('es-CL')}` : 'Ficha aún no creada (se crea al guardar)'}
+                  {ficha.idFicha && ficha.fechaApertura ? `Ficha abierta el ${fechaDia(ficha.fechaApertura)}` : 'Ficha aún no creada (se crea al guardar)'}
+                  {ultimaAtencion ? ` · Última atención el ${new Date(ultimaAtencion.fechaHora).toLocaleDateString('es-CL')}` : ''}
                 </Typography>
+                <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1.25 }}>
+                  {ficha.alergias && (
+                    <Tooltip title={ficha.alergias}>
+                      <Chip size="small" icon={<WarningAmberRoundedIcon />} label={`Alergias: ${recortar(ficha.alergias, 48)}`} sx={{ bgcolor: '#fef2f2', color: '#b91c1c', '& .MuiChip-icon': { color: '#dc2626' } }} />
+                    </Tooltip>
+                  )}
+                  {ficha.antecedentesMedicos && (
+                    <Tooltip title={ficha.antecedentesMedicos}>
+                      <Chip size="small" icon={<MedicationOutlinedIcon />} label={recortar(ficha.antecedentesMedicos, 56)} sx={{ bgcolor: '#fffbeb', color: '#b45309', '& .MuiChip-icon': { color: '#d97706' } }} />
+                    </Tooltip>
+                  )}
+                  {!ficha.alergias && !ficha.antecedentesMedicos && (
+                    <Chip size="small" icon={<HealthAndSafetyOutlinedIcon />} label="Sin antecedentes ni alergias registrados" variant="outlined" />
+                  )}
+                </Box>
               </Box>
-              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => abrirNueva()} sx={{ background: GRADIENT, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
+              {proximaCita && (
+                <Box sx={{ pl: { md: 2.5 }, borderLeft: { md: '1px solid' }, borderColor: { md: 'divider' }, minWidth: { md: 210 } }}>
+                  <Typography sx={{ fontSize: '0.7rem', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'text.secondary' }}>
+                    Próxima cita
+                  </Typography>
+                  <Typography sx={{ fontWeight: 800, mt: 0.25 }}>{fechaHora(proximaCita.fechaHora)}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {proximaCita.tipoAtencion || 'Atención'} · {proximaCita.odontologoNombre}
+                  </Typography>
+                </Box>
+              )}
+              <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => abrirNueva(citaDeHoy()?.idCita)} sx={{ background: GRADIENT, alignSelf: { xs: 'flex-start', md: 'center' }, flexShrink: 0 }}>
                 Nueva atención
               </Button>
             </Stack>
-            {ficha.alergias && (
-              <Alert severity="warning" icon={<WarningAmberRoundedIcon />} sx={{ mt: 2 }}>
-                <strong>Alergias:</strong> {ficha.alergias}
-              </Alert>
-            )}
           </Card>
 
           <Card>
-            <Tabs value={pestana} onChange={(_, v) => setPestana(v)} sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider' }}>
-              <Tab label={`Atenciones (${atenciones.length})`} />
-              <Tab label={fichaModificada ? 'Antecedentes •' : 'Antecedentes'} />
+            <Tabs
+              value={pestana}
+              onChange={(_, v) => setPestana(v)}
+              variant="scrollable"
+              allowScrollButtonsMobile
+              sx={{ px: 2, borderBottom: '1px solid', borderColor: 'divider', '& .MuiTab-root': { minHeight: 56 } }}
+            >
+              <Tab icon={<MedicalServicesOutlinedIcon fontSize="small" />} iconPosition="start" label="Odontograma" />
+              <Tab icon={<HistoryOutlinedIcon fontSize="small" />} iconPosition="start" label={`Atenciones (${atenciones.length})`} />
+              <Tab icon={<RequestQuoteOutlinedIcon fontSize="small" />} iconPosition="start" label={`Presupuestos (${presupuestos.length})`} />
+              <Tab icon={<DescriptionOutlinedIcon fontSize="small" />} iconPosition="start" label={fichaModificada ? 'Antecedentes •' : 'Antecedentes'} />
             </Tabs>
 
-            {/* ===== Atenciones ===== */}
             {pestana === 0 && (
+              <Box sx={{ p: { xs: 2, sm: 3 } }}>
+                <Odontograma
+                  key={paciente.idPaciente}
+                  registros={registros}
+                  denticionInicial={denticionInicial}
+                  pacienteNombre={ficha.pacienteNombre}
+                  pacienteRut={ficha.rut}
+                  onRegistrar={registrarDesdeOdontograma}
+                  onVerPresupuesto={verPresupuesto}
+                />
+              </Box>
+            )}
+
+            {pestana === 1 && (
               <Box sx={{ p: { xs: 2, sm: 3 } }}>
                 {atenciones.length === 0 ? (
                   <Box sx={{ textAlign: 'center', py: 5, color: 'text.secondary' }}>
@@ -642,7 +672,7 @@ function FichaClinica() {
                     <Typography sx={{ mt: 1, fontWeight: 600 }}>Sin atenciones registradas</Typography>
                   </Box>
                 ) : (
-                  <Stack spacing={1.5}>
+                  <Stack spacing={1.5} className="md-escalonado">
                     {atenciones.map((a) => (
                       <Box key={a.idAtencion} sx={{ p: 2, borderRadius: 3, border: '1px solid', borderColor: 'divider', borderLeft: `4px solid ${a.estado === 'CERRADA' ? '#059669' : '#d97706'}` }}>
                         <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
@@ -676,12 +706,83 @@ function FichaClinica() {
               </Box>
             )}
 
-            {/* ===== Antecedentes ===== */}
-            {pestana === 1 && (
+            {pestana === 2 && (
+              <Box sx={{ p: { xs: 2, sm: 3 } }}>
+                <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' }, mb: 2 }}>
+                  <Typography variant="body2" color="text.secondary">
+                    {presupuestosVigentes > 0
+                      ? `${presupuestosVigentes} presupuesto${presupuestosVigentes > 1 ? 's' : ''} vigente${presupuestosVigentes > 1 ? 's' : ''}: sus tratamientos aparecen en rojo en el odontograma.`
+                      : 'No hay presupuestos vigentes para este paciente.'}
+                  </Typography>
+                  <Button size="small" endIcon={<OpenInNewRoundedIcon />} onClick={() => navigate('/gestion/presupuestos')}>
+                    Ir a presupuestos
+                  </Button>
+                </Stack>
+                {presupuestos.length === 0 ? (
+                  <Box sx={{ textAlign: 'center', py: 5, color: 'text.secondary' }}>
+                    <RequestQuoteOutlinedIcon sx={{ fontSize: 46, color: '#c3cbe0' }} />
+                    <Typography sx={{ mt: 1, fontWeight: 600 }}>Sin presupuestos emitidos</Typography>
+                  </Box>
+                ) : (
+                  <Stack spacing={1.5}>
+                    {presupuestos.map((p) => {
+                      const estado = ESTADO_PRESUPUESTO[p.estado] ?? { texto: p.estado, fondo: '#f1f5f9', color: '#475569' }
+                      const resaltado = presupuestoResaltado === p.idPresupuesto
+                      return (
+                        <Box
+                          key={p.idPresupuesto}
+                          id={`presupuesto-${p.idPresupuesto}`}
+                          sx={{
+                            p: 2,
+                            borderRadius: 3,
+                            border: '1px solid',
+                            borderColor: resaltado ? 'var(--rol-main)' : 'divider',
+                            boxShadow: resaltado ? '0 0 0 4px var(--rol-tint)' : 'none',
+                            transition: 'box-shadow .3s ease, border-color .3s ease',
+                          }}
+                        >
+                          <Stack direction={{ xs: 'column', sm: 'row' }} spacing={1} sx={{ justifyContent: 'space-between', alignItems: { sm: 'center' } }}>
+                            <Stack direction="row" spacing={1} sx={{ alignItems: 'center', flexWrap: 'wrap', rowGap: 0.5 }}>
+                              <Typography sx={{ fontWeight: 800 }}>Presupuesto N° {p.idPresupuesto}</Typography>
+                              <Chip size="small" label={estado.texto} sx={{ bgcolor: estado.fondo, color: estado.color }} />
+                            </Stack>
+                            <Button size="small" startIcon={<PrintOutlinedIcon />} onClick={() => imprimirPresupuesto(p)}>Imprimir</Button>
+                          </Stack>
+                          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+                            Emitido el {fechaDia(p.fechaEmision)} · válido hasta el {fechaDia(p.fechaVencimiento)} · {p.odontologoNombre} · {p.sucursalNombre}
+                          </Typography>
+                          <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75, mt: 1 }}>
+                            {p.tratamientos.map((t) => (
+                              <Chip
+                                key={t.idTratamiento}
+                                size="small"
+                                label={`${t.nombre}${t.cantidad > 1 ? ` ×${t.cantidad}` : ''}${t.piezas.length ? ` · ${t.piezas.map((x) => `${x.pieza}${x.superficies ? ` (${x.superficies})` : ''}`).join(', ')}` : ''}`}
+                                sx={{ bgcolor: '#f8fafc' }}
+                              />
+                            ))}
+                          </Box>
+                          <Stack direction="row" spacing={3} sx={{ mt: 1.5, flexWrap: 'wrap', rowGap: 0.5 }}>
+                            <Typography variant="body2">Total <strong>{pesos.format(p.montoTotal)}</strong></Typography>
+                            <Typography variant="body2" color="text.secondary">Abonado {pesos.format(p.totalAbonado)}</Typography>
+                            {p.estado === 'ACEPTADO' && (
+                              <Typography variant="body2" sx={{ color: p.saldoPendiente > 0 ? '#b45309' : '#047857', fontWeight: 700 }}>
+                                {p.saldoPendiente > 0 ? `Saldo ${pesos.format(p.saldoPendiente)}` : 'Pagado'}
+                              </Typography>
+                            )}
+                          </Stack>
+                        </Box>
+                      )
+                    })}
+                  </Stack>
+                )}
+              </Box>
+            )}
+
+            {pestana === 3 && (
               <Box sx={{ p: { xs: 2, sm: 3 } }}>
                 <Stack spacing={2.5}>
                   <TextField label="Antecedentes médicos" value={antecedentes} onChange={(e) => setAntecedentes(e.target.value)} multiline minRows={3} helperText="Enfermedades, cirugías, medicamentos en uso, embarazo, etc." />
-                  <TextField label="Alergias" value={alergias} onChange={(e) => setAlergias(e.target.value)} multiline minRows={2} helperText="Se mostrarán destacadas en la ficha." />
+                  <TextField label="Alergias" value={alergias} onChange={(e) => setAlergias(e.target.value)} multiline minRows={2} helperText="Se muestran destacadas en la ficha y al registrar una atención." />
                   <TextField label="Observaciones" value={observacionesFicha} onChange={(e) => setObservacionesFicha(e.target.value)} multiline minRows={2} />
                   <Box>
                     <Button variant="contained" startIcon={<SaveOutlinedIcon />} onClick={() => void guardarFicha()} disabled={!fichaModificada || guardandoFicha} sx={{ background: GRADIENT }}>
@@ -692,10 +793,9 @@ function FichaClinica() {
               </Box>
             )}
           </Card>
-        </>
+        </Box>
       )}
 
-      {/* ===== Antecedentes sin guardar ===== */}
       <Dialog open={pacientePendiente !== undefined} onClose={alCerrar(() => setPacientePendiente(undefined))} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>Cambios sin guardar</DialogTitle>
         <DialogContent>
@@ -720,12 +820,16 @@ function FichaClinica() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Editor de atención ===== */}
       <Dialog open={editor} onClose={alCerrar(() => setEditor(false), { bloqueado: guardando })} fullWidth maxWidth="lg">
         <DialogTitle sx={{ fontWeight: 800 }}>
           {editando ? 'Atención (borrador)' : 'Nueva atención'} · {paciente?.nombres} {paciente?.apellidos}
         </DialogTitle>
         <DialogContent dividers>
+          {ficha?.alergias && (
+            <Alert severity="warning" icon={<WarningAmberRoundedIcon />} sx={{ mb: 2 }}>
+              <strong>Alergias del paciente:</strong> {ficha.alergias}
+            </Alert>
+          )}
           {errorEditor && <Alert severity="error" sx={{ mb: 2 }}>{errorEditor}</Alert>}
 
           <Grid container spacing={2}>
@@ -795,7 +899,7 @@ function FichaClinica() {
                   <TextField label="Costo unitario" type="number" value={f.costo} onChange={(e) => cambiarFila(f.clave, { costo: e.target.value })} slotProps={{ input: { startAdornment: <InputAdornment position="start">$</InputAdornment> }, htmlInput: { min: 0, step: 500 } }} />
                 </Grid>
                 <Grid size={{ xs: 9, md: 2 }}>
-                  <Button fullWidth variant="outlined" onClick={() => setFilaPiezas(f.clave)} disabled={f.idTratamiento === ''}>
+                  <Button fullWidth variant="outlined" onClick={() => setFilaPiezas(f.clave)} disabled={f.idTratamiento === ''} sx={{ whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', display: 'block' }}>
                     {f.piezas.length ? `Piezas: ${f.piezas.map((p) => p.pieza).join(', ')}` : 'Piezas'}
                   </Button>
                 </Grid>
@@ -820,31 +924,49 @@ function FichaClinica() {
           <Box sx={{ flexGrow: 1 }} />
           <Button color="inherit" onClick={() => setEditor(false)} disabled={guardando}>Salir</Button>
           <Button variant="outlined" startIcon={<SaveOutlinedIcon />} onClick={() => void guardar()} disabled={guardando}>Guardar borrador</Button>
-          <Button variant="contained" startIcon={<LockOutlinedIcon />} onClick={() => setConfirmarCierre(true)} disabled={guardando} sx={{ background: GRADIENT }}>
+          <Button variant="contained" startIcon={<LockOutlinedIcon />} onClick={pedirCierre} disabled={guardando} sx={{ background: GRADIENT }}>
             Cerrar atención
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ===== Piezas de un tratamiento ===== */}
       <Dialog open={filaActual !== undefined} onClose={alCerrar(() => setFilaPiezas(null))} fullWidth maxWidth="md">
         <DialogTitle sx={{ fontWeight: 800 }}>
-          Piezas dentales · {catalogo.find((t) => t.idTratamiento === filaActual?.idTratamiento)?.nombre}
+          Piezas dentales · {nombreTratamiento(filaActual?.idTratamiento ?? '')}
         </DialogTitle>
         <DialogContent dividers>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            Toca las piezas tratadas (notación FDI). Si el tratamiento no es de una pieza en particular, déjalo vacío.
+            {tipoFilaActual === 'restauracion'
+              ? 'Elige la pieza y marca las caras restauradas (notación FDI).'
+              : tipoFilaActual === 'sellante'
+                ? 'Elige las piezas selladas. Las caras son opcionales.'
+                : TRATAMIENTOS_POR_PIEZA.includes(tipoFilaActual)
+                  ? 'Elige la pieza tratada (notación FDI). Este tratamiento no necesita caras.'
+                  : 'Si el tratamiento no es de una pieza en particular, déjalo vacío.'}
           </Typography>
           {filaActual && (
-            <Odontograma piezas={filaActual.piezas} onChange={(p) => cambiarFila(filaActual.clave, { piezas: p })} />
+            <SelectorPiezas
+              piezas={filaActual.piezas}
+              registros={registros}
+              color={temaRol.main}
+              fondo={temaRol.tint}
+              onChange={(p) => cambiarFila(filaActual.clave, {
+                piezas: p,
+                ...(p.length > 0 && tipoFilaActual !== 'otro' ? { cantidad: String(p.length) } : {}),
+              })}
+            />
           )}
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
+          {filaActual && filaActual.piezas.length > 0 && (
+            <Typography variant="body2" color="text.secondary" sx={{ mr: 'auto' }}>
+              {filaActual.piezas.length} pieza{filaActual.piezas.length > 1 ? 's' : ''} · cantidad {filaActual.cantidad}
+            </Typography>
+          )}
           <Button variant="contained" onClick={() => setFilaPiezas(null)}>Listo</Button>
         </DialogActions>
       </Dialog>
 
-      {/* ===== Confirmaciones ===== */}
       <Dialog open={confirmarCierre} onClose={alCerrar(() => setConfirmarCierre(false), { bloqueado: guardando })} maxWidth="xs" fullWidth>
         <DialogTitle sx={{ fontWeight: 800 }}>Cerrar atención</DialogTitle>
         <DialogContent>
@@ -867,7 +989,6 @@ function FichaClinica() {
         </DialogActions>
       </Dialog>
 
-      {/* ===== Detalle (solo lectura) ===== */}
       <Dialog open={verAtencion !== null} onClose={alCerrar(() => setVerAtencion(null), { escape: true })} fullWidth maxWidth="md">
         {verAtencion && (
           <>

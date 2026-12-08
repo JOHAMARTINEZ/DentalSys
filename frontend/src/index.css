@@ -1,8 +1,3 @@
-/* =========================================================
-   Estilos globales mínimos de DentalSys
-   (reemplaza los estilos de ejemplo que trae Vite por defecto)
-   ========================================================= */
-
 *,
 *::before,
 *::after {
@@ -11,10 +6,9 @@
 
 html {
   color-scheme: light;
+  scroll-behavior: smooth;
 }
 
-/* Color de acento por rol (lo actualiza el portal de gestión;
-   estos son los valores por defecto) */
 :root {
   --rol-main: #2563eb;
   --rol-dark: #1d4ed8;
@@ -24,7 +18,6 @@ html {
   --rol-sombra: rgba(37, 99, 235, .35);
 }
 
-/* Animaciones comunes */
 @keyframes md-aparecer {
   from { opacity: 0; transform: translateY(10px); }
   to { opacity: 1; transform: none; }
@@ -40,12 +33,43 @@ html {
   50% { box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); }
 }
 
+@keyframes md-latido {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: .55; }
+}
+
+@keyframes md-trazo {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes md-escala {
+  from { opacity: 0; transform: scale(.6); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes md-brillo {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+
+.md-escalonado > * {
+  animation: md-aparecer .45s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.md-escalonado > *:nth-child(2) { animation-delay: .05s; }
+.md-escalonado > *:nth-child(3) { animation-delay: .1s; }
+.md-escalonado > *:nth-child(4) { animation-delay: .15s; }
+.md-escalonado > *:nth-child(5) { animation-delay: .2s; }
+.md-escalonado > *:nth-child(6) { animation-delay: .25s; }
+.md-escalonado > *:nth-child(7) { animation-delay: .3s; }
+.md-escalonado > *:nth-child(n + 8) { animation-delay: .35s; }
+
 body {
   margin: 0;
   min-height: 100vh;
   background: #ffffff;
   color: #0f172a;
-  font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
+  font-family: "Plus Jakarta Sans Variable", system-ui, 'Segoe UI', Roboto, sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   text-rendering: optimizeLegibility;
@@ -61,13 +85,23 @@ svg {
   max-width: 100%;
 }
 
-/* Accesibilidad: si el sistema pide reducir movimiento, se desactivan las animaciones */
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
   *,
   *::before,
   *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
     transition-duration: 0.01ms !important;
   }
 }

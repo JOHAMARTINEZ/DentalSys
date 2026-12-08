@@ -26,15 +26,8 @@ import PaymentsOutlinedIcon from '@mui/icons-material/PaymentsOutlined'
 import { apiGet, apiPut, mensajeError } from '../services/api'
 import { imprimirPresupuesto } from '../services/imprimir'
 import { alCerrar } from '../services/dialogos'
+import { GRADIENTE } from '../tema/tema'
 
-/* =========================================================
-   MIS PRESUPUESTOS (portal del paciente)
-   - Ver tratamientos, total, abonado y saldo.
-   - Aceptar o rechazar los pendientes.
-   - Imprimir o guardar como PDF.
-========================================================= */
-
-const GRADIENT = 'linear-gradient(135deg, #2563eb 0%, #22d3ee 100%)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
 type Estado = 'PENDIENTE' | 'ACEPTADO' | 'RECHAZADO' | 'VENCIDO' | 'ANULADO'
@@ -96,7 +89,6 @@ function MisPresupuestos() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -178,11 +170,11 @@ function MisPresupuestos() {
                   {p.estado === 'PENDIENTE' && (
                     <>
                       <Button variant="outlined" color="error" startIcon={<CloseRoundedIcon />} onClick={() => { setRespuesta({ p, estado: 'RECHAZADO' }); setErrorRespuesta('') }}>Rechazar</Button>
-                      <Button variant="contained" startIcon={<CheckRoundedIcon />} onClick={() => { setRespuesta({ p, estado: 'ACEPTADO' }); setErrorRespuesta('') }} sx={{ background: GRADIENT }}>Aceptar</Button>
+                      <Button variant="contained" startIcon={<CheckRoundedIcon />} onClick={() => { setRespuesta({ p, estado: 'ACEPTADO' }); setErrorRespuesta('') }} sx={{ background: GRADIENTE }}>Aceptar</Button>
                     </>
                   )}
                   {p.estado === 'ACEPTADO' && Number(p.saldoPendiente) > 0 && (
-                    <Button variant="contained" startIcon={<PaymentsOutlinedIcon />} onClick={() => navigate('/portal/pagos')} sx={{ background: GRADIENT }}>Ir a pagar</Button>
+                    <Button variant="contained" startIcon={<PaymentsOutlinedIcon />} onClick={() => navigate('/portal/pagos')} sx={{ background: GRADIENTE }}>Ir a pagar</Button>
                   )}
                 </Stack>
               </Stack>

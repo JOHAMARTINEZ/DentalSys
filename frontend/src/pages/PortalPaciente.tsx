@@ -23,14 +23,8 @@ import ArrowForwardRoundedIcon from '@mui/icons-material/ArrowForwardRounded'
 import AddRoundedIcon from '@mui/icons-material/AddRounded'
 
 import { apiGet, mensajeError } from '../services/api'
+import { GRADIENTE } from '../tema/tema'
 
-/* =========================================================
-   INICIO DEL PORTAL DEL PACIENTE
-   Datos de GET /api/portal/resumen: próxima cita,
-   presupuestos por responder, saldo y última atención.
-========================================================= */
-
-const GRADIENT = 'linear-gradient(135deg, #2563eb 0%, #22d3ee 100%)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
 interface Cita {
@@ -110,7 +104,6 @@ function PortalPaciente() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -121,11 +114,10 @@ function PortalPaciente() {
     <Stack spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
 
-      {/* ===== Próxima cita ===== */}
       <Card sx={{ p: { xs: 2.5, md: 3.5 }, boxShadow: '0 40px 80px -50px rgba(11,18,32,.45)' }}>
         {cargando ? <Skeleton variant="rounded" height={110} /> : cita && inicio ? (
           <Stack direction={{ xs: 'column', md: 'row' }} spacing={3} sx={{ alignItems: { md: 'center' } }}>
-            <Box sx={{ minWidth: 120, textAlign: 'center', py: 2, px: 2, borderRadius: 4, color: '#fff', background: GRADIENT, alignSelf: { xs: 'flex-start', md: 'auto' } }}>
+            <Box sx={{ minWidth: 120, textAlign: 'center', py: 2, px: 2, borderRadius: 4, color: '#fff', background: GRADIENTE, alignSelf: { xs: 'flex-start', md: 'auto' } }}>
               <Typography sx={{ fontSize: '.8rem', fontWeight: 700, textTransform: 'uppercase' }}>{inicio.toLocaleDateString('es-CL', { weekday: 'long' })}</Typography>
               <Typography sx={{ fontSize: '2.4rem', fontWeight: 800, lineHeight: 1.05 }}>{inicio.getDate()}</Typography>
               <Typography sx={{ fontSize: '.8rem', fontWeight: 700, textTransform: 'uppercase' }}>{inicio.toLocaleDateString('es-CL', { month: 'long' })}</Typography>
@@ -160,14 +152,13 @@ function PortalPaciente() {
               <Typography variant="h6">No tienes horas agendadas</Typography>
               <Typography color="text.secondary">Reserva tu próxima atención en pocos pasos.</Typography>
             </Box>
-            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => navigate('/portal/reservar-cita')} sx={{ background: GRADIENT, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
+            <Button variant="contained" startIcon={<AddRoundedIcon />} onClick={() => navigate('/portal/reservar-cita')} sx={{ background: GRADIENTE, alignSelf: { xs: 'flex-start', sm: 'center' } }}>
               Reservar hora
             </Button>
           </Stack>
         )}
       </Card>
 
-      {/* ===== Indicadores ===== */}
       {!cargando && resumen && (resumen.presupuestosPorResponder > 0 || Number(resumen.saldoPendiente) > 0) && (
         <Grid container spacing={2}>
           {resumen.presupuestosPorResponder > 0 && (
@@ -187,7 +178,6 @@ function PortalPaciente() {
         </Grid>
       )}
 
-      {/* ===== Accesos ===== */}
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6, md: 3 }}>
           <Acceso icono={<CalendarMonthOutlinedIcon />} titulo="Mis citas" texto="Próximas horas, historial y cancelaciones." onClick={() => navigate('/portal/citas')}

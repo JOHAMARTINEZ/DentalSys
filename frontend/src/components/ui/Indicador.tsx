@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 
 import Box from '@mui/material/Box'
@@ -6,24 +7,57 @@ import Skeleton from '@mui/material/Skeleton'
 import Stack from '@mui/material/Stack'
 import Typography from '@mui/material/Typography'
 
-/* =========================================================
-   TARJETA DE INDICADOR
-   Número con título, ícono opcional y aparición escalonada.
-========================================================= */
-
 interface Props {
   titulo: string
   valor: ReactNode
   icono?: ReactNode
   detalle?: string
   cargando?: boolean
-  /** Posición en la fila: escalona la animación de entrada */
   indice?: number
-  /** Resalta el número (ej: pendientes) */
   destacado?: boolean
+  numero?: number
+  formato?: (valor: number) => string
 }
 
-function Indicador({ titulo, valor, icono, detalle, cargando, indice = 0, destacado }: Props) {
+const formatoEntero = (valor: number) => Math.round(valor).toLocaleString('es-CL')
+
+function useConteo(objetivo: number | null, duracion = 650): number | null {
+  const [actual, setActual] = useState<number | null>(null)
+  const anterior = useRef(0)
+
+  useEffect(() => {
+    if (objetivo === null) {
+      setActual(null)
+      return
+    }
+    const reducir = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    const desde = anterior.current
+    anterior.current = objetivo
+    if (reducir || desde === objetivo) {
+      setActual(objetivo)
+      return
+    }
+    let cuadro = 0
+    const inicio = performance.now()
+    const paso = (ahora: number) => {
+      const avance = Math.min(1, (ahora - inicio) / duracion)
+      const suavizado = 1 - Math.pow(1 - avance, 3)
+      setActual(desde + (objetivo - desde) * suavizado)
+      if (avance < 1) cuadro = requestAnimationFrame(paso)
+    }
+    cuadro = requestAnimationFrame(paso)
+    return () => cancelAnimationFrame(cuadro)
+  }, [objetivo, duracion])
+
+  if (objetivo === null) return null
+  return actual ?? 0
+}
+
+function Indicador({ titulo, valor, icono, detalle, cargando, indice = 0, destacado, numero, formato }: Props) {
+  const objetivo = typeof numero === 'number' ? numero : typeof valor === 'number' ? valor : null
+  const animado = useConteo(cargando ? null : objetivo)
+  const contenido = objetivo !== null && animado !== null ? (formato ?? formatoEntero)(animado) : valor
+
   return (
     <Card
       sx={{
@@ -42,7 +76,7 @@ function Indicador({ titulo, valor, icono, detalle, cargando, indice = 0, destac
             <Skeleton width={44} height={42} />
           ) : (
             <Typography sx={{ fontSize: '1.7rem', fontWeight: 800, lineHeight: 1.35, color: destacado ? 'primary.main' : 'text.primary' }}>
-              {valor}
+              {contenido}
             </Typography>
           )}
           {detalle && (

@@ -29,17 +29,8 @@ import TaskAltRoundedIcon from '@mui/icons-material/TaskAltRounded'
 import { apiGet, apiPost, mensajeError } from '../services/api'
 import { imprimirComprobante } from '../services/imprimir'
 import { alCerrar } from '../services/dialogos'
+import { GRADIENTE } from '../tema/tema'
 
-/* =========================================================
-   MIS PAGOS (portal del paciente)
-   - Saldos pendientes (presupuestos aceptados y atenciones).
-   - PAGO DE DEMOSTRACIÓN: simula un pago con tarjeta y lo
-     registra marcado como demo. No se cobra dinero real ni
-     se piden datos de tarjeta.
-   - Historial de pagos y comprobantes.
-========================================================= */
-
-const GRADIENT = 'linear-gradient(135deg, #2563eb 0%, #22d3ee 100%)'
 const pesos = new Intl.NumberFormat('es-CL', { style: 'currency', currency: 'CLP', maximumFractionDigits: 0 })
 
 interface Pendiente {
@@ -103,7 +94,6 @@ function MisPagos() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -138,7 +128,6 @@ function MisPagos() {
     <Stack spacing={3}>
       {error && <Alert severity="error">{error}</Alert>}
 
-      {/* ===== Resumen ===== */}
       <Grid container spacing={2}>
         <Grid size={{ xs: 12, sm: 6 }}>
           <Card sx={{ p: 3, height: '100%', boxShadow: '0 40px 80px -50px rgba(11,18,32,.45)' }}>
@@ -158,7 +147,6 @@ function MisPagos() {
         </Grid>
       </Grid>
 
-      {/* ===== Pendientes ===== */}
       <Card sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="h6" sx={{ mb: 2 }}>Por pagar</Typography>
         {cargando && <Skeleton variant="rounded" height={70} />}
@@ -183,7 +171,7 @@ function MisPagos() {
                 variant="contained"
                 startIcon={<PaymentsOutlinedIcon />}
                 onClick={() => { setPagando(p); setMonto(String(Math.round(p.saldo))); setErrorPago('') }}
-                sx={{ background: GRADIENT, alignSelf: { xs: 'flex-start', sm: 'center' } }}
+                sx={{ background: GRADIENTE, alignSelf: { xs: 'flex-start', sm: 'center' } }}
               >
                 Pagar
               </Button>
@@ -192,7 +180,6 @@ function MisPagos() {
         </Stack>
       </Card>
 
-      {/* ===== Historial ===== */}
       <Card sx={{ p: { xs: 2, sm: 3 } }}>
         <Typography variant="h6" sx={{ mb: 2 }}>Pagos realizados</Typography>
         {cargando && <Skeleton variant="rounded" height={70} />}
@@ -227,7 +214,6 @@ function MisPagos() {
         </Stack>
       </Card>
 
-      {/* ===== Pago de demostración ===== */}
       <Dialog open={pagando !== null} onClose={alCerrar(() => setPagando(null), { bloqueado: guardando })} fullWidth maxWidth="xs">
         <DialogTitle sx={{ fontWeight: 800 }}>Pagar {pagando?.descripcion}</DialogTitle>
         <DialogContent dividers>
@@ -246,13 +232,12 @@ function MisPagos() {
         </DialogContent>
         <DialogActions sx={{ px: 3, py: 2 }}>
           <Button color="inherit" onClick={() => setPagando(null)} disabled={guardando}>Cancelar</Button>
-          <Button variant="contained" onClick={() => void pagarDemo()} disabled={guardando} sx={{ background: GRADIENT }}>
+          <Button variant="contained" onClick={() => void pagarDemo()} disabled={guardando} sx={{ background: GRADIENTE }}>
             {guardando ? <CircularProgress size={20} color="inherit" /> : 'Confirmar pago demo'}
           </Button>
         </DialogActions>
       </Dialog>
 
-      {/* ===== Pago exitoso ===== */}
       <Dialog open={exito !== null} onClose={alCerrar(() => setExito(null), { escape: true })} fullWidth maxWidth="xs">
         {exito && (
           <>
@@ -265,7 +250,7 @@ function MisPagos() {
             </DialogContent>
             <DialogActions sx={{ px: 3, pb: 3, justifyContent: 'center' }}>
               <Button startIcon={<PrintOutlinedIcon />} onClick={() => imprimirComprobante(exito)}>Ver comprobante</Button>
-              <Button variant="contained" onClick={() => { setExito(null); setAviso('Tu saldo fue actualizado.') }} sx={{ background: GRADIENT }}>Listo</Button>
+              <Button variant="contained" onClick={() => { setExito(null); setAviso('Tu saldo fue actualizado.') }} sx={{ background: GRADIENTE }}>Listo</Button>
             </DialogActions>
           </>
         )}

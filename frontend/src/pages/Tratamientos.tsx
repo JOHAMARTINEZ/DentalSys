@@ -40,15 +40,9 @@ import { apiGet, apiPost, apiPut, getRol, mensajeError } from '../services/api'
 import { alCerrar } from '../services/dialogos'
 import EncabezadoPagina from '../components/ui/EncabezadoPagina'
 import Indicador from '../components/ui/Indicador'
+import PaginacionTabla from '../components/ui/PaginacionTabla'
+import { usePaginacion } from '../components/ui/usePaginacion'
 
-/* =========================================================
-   CATÁLOGO DE TRATAMIENTOS (ADMIN y ODONTÓLOGO)
-   Nombre, descripción y costo base de referencia. En cada
-   atención o presupuesto se puede aplicar otro valor.
-   Los tratamientos no se eliminan: se desactivan.
-========================================================= */
-
-// Degradado del color del rol (ver components/layout/temaRol.ts)
 const GRADIENT = 'var(--rol-gradiente)'
 
 interface Tratamiento {
@@ -93,7 +87,6 @@ function Tratamientos() {
   }, [])
 
   useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     void cargar()
   }, [cargar])
 
@@ -103,6 +96,8 @@ function Tratamientos() {
       (verInactivos || t.activo) &&
       (!texto || t.nombre.toLowerCase().includes(texto) || (t.descripcion ?? '').toLowerCase().includes(texto)))
   }, [lista, busqueda, verInactivos])
+
+  const pagina = usePaginacion(filtrados, `${busqueda}|${verInactivos}`)
 
   const abrir = (t?: Tratamiento) => {
     setEditando(t ?? null)
@@ -237,7 +232,7 @@ function Tratamientos() {
                   </TableCell>
                 </TableRow>
               )}
-              {!cargando && filtrados.map((t) => (
+              {!cargando && pagina.visibles.map((t) => (
                 <TableRow key={t.idTratamiento} hover sx={{ opacity: t.activo ? 1 : 0.6 }}>
                   <TableCell>
                     <Typography sx={{ fontWeight: 700 }}>{t.nombre}</Typography>
@@ -267,6 +262,7 @@ function Tratamientos() {
             </TableBody>
           </Table>
         </TableContainer>
+        <PaginacionTabla {...pagina.props} />
       </Card>
 
       <Dialog open={dialogo} onClose={alCerrar(() => setDialogo(false), { bloqueado: guardando })} fullWidth maxWidth="sm">

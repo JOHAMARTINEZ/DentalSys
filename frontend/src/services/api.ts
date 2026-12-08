@@ -1,12 +1,3 @@
-/* =========================================================
-   CONEXIÓN CON EL BACKEND Y SESIÓN
-   - apiGet / apiPost / apiPut / apiDelete agregan el token.
-   - Si el backend responde con error, se lanza ApiError con
-     el mensaje en español que envía el backend.
-   - Si la sesión venció (401), se cierra la sesión y se
-     vuelve al login.
-========================================================= */
-
 export const API_URL: string =
   import.meta.env.VITE_API_URL ?? 'http://localhost:8080'
 
@@ -28,8 +19,6 @@ export interface UsuarioSesion {
   apellidos?: string
   rol?: Rol
 }
-
-/* ---------- Sesión (localStorage) ---------- */
 
 const CLAVES_SESION = [
   'dentalsys_token',
@@ -53,7 +42,7 @@ export function getUsuarioSesion(): UsuarioSesion {
       return JSON.parse(guardado) as UsuarioSesion
     }
   } catch {
-    // dato dañado: se ignora
+    localStorage.removeItem('dentalsys_usuario')
   }
 
   return {
@@ -62,7 +51,6 @@ export function getUsuarioSesion(): UsuarioSesion {
   }
 }
 
-/** Nombre para mostrar: "Nombres Apellidos" o el usuario. */
 export function getNombreSesion(): string {
   const usuario = getUsuarioSesion()
   const nombre = [usuario.nombres, usuario.apellidos]
@@ -73,12 +61,9 @@ export function getNombreSesion(): string {
   return nombre || usuario.username || 'Usuario'
 }
 
-/** Borra todos los datos de la sesión (no borra "recordar usuario"). */
 export function cerrarSesion(): void {
   CLAVES_SESION.forEach((clave) => localStorage.removeItem(clave))
 }
-
-/* ---------- Errores ---------- */
 
 export class ApiError extends Error {
   status: number
@@ -90,7 +75,6 @@ export class ApiError extends Error {
   }
 }
 
-/** Mensaje legible para mostrar en pantalla a partir de cualquier error. */
 export function mensajeError(
   error: unknown,
   porDefecto = 'Ocurrió un error inesperado. Intenta nuevamente.',
@@ -126,7 +110,6 @@ async function leerMensaje(response: Response): Promise<string> {
         return 'Revisa los datos ingresados.'
       }
     } catch {
-      // No es JSON: el backend envió texto plano
       if (texto.length < 300) {
         return texto
       }
@@ -146,8 +129,6 @@ async function leerMensaje(response: Response): Promise<string> {
       return `Error del servidor (${response.status}).`
   }
 }
-
-/* ---------- Peticiones ---------- */
 
 async function request<T>(
   method: string,
@@ -171,7 +152,6 @@ async function request<T>(
     body: body !== undefined ? JSON.stringify(body) : undefined,
   })
 
-  // Sesión vencida o inválida: volver al login
   if (response.status === 401 && token) {
     cerrarSesion()
     window.location.assign('/login?sesion=expirada')
