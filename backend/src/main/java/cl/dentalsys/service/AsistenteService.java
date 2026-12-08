@@ -126,7 +126,7 @@ public class AsistenteService {
                 "contents", conversacion(request),
                 "generationConfig", Map.of(
                         "temperature", 0.4,
-                        "maxOutputTokens", 1200
+                        "maxOutputTokens", 8192
                 )
         );
 
