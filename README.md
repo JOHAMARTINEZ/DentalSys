@@ -8,17 +8,19 @@ DentalSys centraliza en una sola plataforma la información que la clínica gest
 
 ## Estado del proyecto
 
-**MVP terminado (Fase 2).**
+**Versión final (Fase 3).** El sistema está terminado y funcionando en ambiente local.
 
 | Indicador | Valor |
 |---|---|
-| Historias de usuario implementadas | 20 de 21 |
+| Historias de usuario implementadas | 21 de 21 |
 | Endpoints REST | 79, en 19 controladores (documentados con Swagger) |
 | Vistas del frontend | 21 |
 | Tablas de la base de datos | 25 + 1 vista |
+| Pruebas unitarias | 31 (JUnit 5 y Mockito) |
+| Pruebas de la API | Colección de Postman "DentalSys API Tests" (login, acceso con y sin token, registro y validaciones) |
 | Perfiles de acceso | Administración, recepción, odontólogo y paciente |
 
-La historia pendiente es la **HU-21 (asistente virtual)**. Está implementada, pero su validación de punta a punta depende de una clave de Google Gemini habilitada. Sin esa clave, el asistente queda desactivado y el resto del sistema funciona con normalidad.
+El asistente virtual (**HU-21**) requiere una clave de Google Gemini en el archivo `.env`. Sin esa clave, el asistente queda desactivado y el resto del sistema funciona con normalidad.
 
 ---
 
@@ -26,8 +28,8 @@ La historia pendiente es la **HU-21 (asistente virtual)**. Está implementada, p
 
 | Integrante | Rol |
 |---|---|
-| Johanna Martínez Sanhueza | Desarrolladora Full Stack · diseño del modelo de datos v2 |
-| Cristian Muñoz Cortes | Desarrollador Full Stack |
+| Johanna Martínez Sanhueza | Analista y Desarrolladora · análisis del caso, Product Backlog, modelo de datos v2 y unificación de las bases de datos |
+| Cristian Muñoz Cortes | Desarrollador Full Stack · backend, seguridad, Portal del Paciente y asistente IA |
 
 Ambos integrantes compartieron los roles de Product Owner y Scrum Master. La planificación y el seguimiento se gestionaron en Jira (proyecto DENTAL).
 
@@ -53,7 +55,7 @@ El asistente virtual está disponible para el personal de la clínica (administr
 |---|---|
 | Frontend | React 19, TypeScript, Vite, Material UI 9, React Router, gráficos y odontograma propios en SVG |
 | Backend | Java 21, Spring Boot 4.1, Spring Security 7, JWT (jjwt 0.13), Spring Data JPA (Hibernate 7), JdbcTemplate, Bean Validation, springdoc-openapi (Swagger) |
-| Pruebas | JUnit 5 y Mockito |
+| Pruebas | JUnit 5 y Mockito (pruebas unitarias), Postman (pruebas de la API REST) y Swagger |
 | Base de datos | MySQL 8 |
 | Inteligencia artificial | Google Gemini (API REST de Google AI Studio) |
 | Contenedores | Docker Compose (base de datos) |
@@ -69,7 +71,7 @@ Monolito modular con separación por capas:
 ```text
 Frontend (React + Vite)  ──HTTP/JSON + JWT──▶  API REST (Spring Boot)
                                                   │
-                                    controller → service → repository
+                          seguridad (JWT) → controller → service → repository
                                                   │
                                                MySQL 8
                                                   │
@@ -99,6 +101,7 @@ DentalSys/
 ├── database/
 │   └── schema.sql           Script oficial de la base (dentalsys_v2)
 ├── docs/                    Evidencias por fase (grupales e individuales)
+├── Evidencias/              Entregables de la asignatura por fase
 ├── scripts/
 │   └── load-env.ps1         Carga las variables del .env en PowerShell
 ├── docker-compose.yml       Contenedor de MySQL
@@ -240,16 +243,27 @@ Todas las rutas comienzan con `/api`. Las rutas públicas no requieren sesión; 
 
 ## Documentación del proyecto
 
-Las evidencias de cada fase (análisis, épicas, historias de usuario, backlog, diagramas UML, modelo relacional, plan de pruebas, informe final y presentación) están en la carpeta [`docs/`](docs/), separadas en evidencias grupales e individuales.
+Las evidencias de cada fase (análisis, épicas, historias de usuario, backlog, diagramas UML, modelo relacional, plan de pruebas, informe final y presentación) están en las carpetas [`docs/`](docs/) y [`Evidencias/`](Evidencias/), organizadas por fase y separadas en evidencias grupales e individuales. Incluyen el seguimiento en Jira por sprint (backlog, tableros e historias de usuario), las pruebas de la API con Postman, las pruebas unitarias y las evidencias individuales de cada integrante.
 
 ---
 
 ## Trabajo futuro
 
-- Colección de Postman y pruebas automatizadas de integración, rendimiento y seguridad.
+- Ampliar la colección de Postman a todos los endpoints y agregar pruebas automatizadas de integración, rendimiento y seguridad (por ejemplo, JMeter y OWASP ZAP).
 - Contenedores para el backend y el frontend (hoy Docker solo levanta la base de datos).
 - Envío de correos de confirmación y gestión de sucursales y motivos desde la interfaz.
+- Despliegue en un servidor con HTTPS para un piloto en la clínica.
 
 ---
 
-Proyecto académico — **CAPSTONE 2026, Duoc UC**.
+## Historial de versiones
+
+| Etapa | Período | Cambios principales |
+|---|---|---|
+| Fase 1 · Definición | Agosto – septiembre 2026 | Análisis del caso Más Dent, épicas, 21 historias de usuario y Product Backlog priorizado. Arquitectura, diagramas UML y modelo relacional inicial. Estructura del repositorio y flujo de ramas. |
+| Fase 2 · Desarrollo | Septiembre – noviembre 2026 | Módulo de pacientes, agenda y modelo de sucursales, autenticación con JWT. **Unificación de las bases de datos de ambos portales** en un solo modelo (`dentalsys_v2`, 25 tablas). Ficha clínica, atenciones, tratamientos, presupuestos, pagos, Portal del Paciente y asistente IA con Gemini. |
+| Fase 3 · Cierre | Diciembre 2026 | Odontograma interactivo, agenda por horas, estadísticas, página pública con información de la clínica, documentación Swagger y 31 pruebas unitarias. Integración de la versión final en `develop` (PR #19) y `main` (PR #20). Evidencias de las fases 2 y 3 y README actualizado. |
+
+---
+
+ **CAPSTONE 2026, Duoc UC**.
