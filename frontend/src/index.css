@@ -1,0 +1,107 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  scroll-behavior: smooth;
+}
+
+:root {
+  --rol-main: #2563eb;
+  --rol-dark: #1d4ed8;
+  --rol-light: #60a5fa;
+  --rol-tint: #eef4ff;
+  --rol-gradiente: linear-gradient(135deg, #2563eb 0%, #22d3ee 100%);
+  --rol-sombra: rgba(37, 99, 235, .35);
+}
+
+@keyframes md-aparecer {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes md-dialogo {
+  from { opacity: 0; transform: translateY(14px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes md-pulso {
+  0%, 100% { box-shadow: 0 0 0 0 var(--rol-sombra); }
+  50% { box-shadow: 0 0 0 8px rgba(0, 0, 0, 0); }
+}
+
+@keyframes md-latido {
+  0%, 100% { transform: scale(1); opacity: 1; }
+  50% { transform: scale(1.35); opacity: .55; }
+}
+
+@keyframes md-trazo {
+  to { stroke-dashoffset: 0; }
+}
+
+@keyframes md-escala {
+  from { opacity: 0; transform: scale(.6); }
+  to { opacity: 1; transform: none; }
+}
+
+@keyframes md-brillo {
+  from { background-position: -200% 0; }
+  to { background-position: 200% 0; }
+}
+
+.md-escalonado > * {
+  animation: md-aparecer .45s cubic-bezier(.2, .8, .2, 1) both;
+}
+
+.md-escalonado > *:nth-child(2) { animation-delay: .05s; }
+.md-escalonado > *:nth-child(3) { animation-delay: .1s; }
+.md-escalonado > *:nth-child(4) { animation-delay: .15s; }
+.md-escalonado > *:nth-child(5) { animation-delay: .2s; }
+.md-escalonado > *:nth-child(6) { animation-delay: .25s; }
+.md-escalonado > *:nth-child(7) { animation-delay: .3s; }
+.md-escalonado > *:nth-child(n + 8) { animation-delay: .35s; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: #ffffff;
+  color: #0f172a;
+  font-family: "Plus Jakarta Sans Variable", system-ui, 'Segoe UI', Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  text-rendering: optimizeLegibility;
+}
+
+#root {
+  min-height: 100vh;
+}
+
+img,
+svg {
+  display: block;
+  max-width: 100%;
+}
+
+@media print {
+  body {
+    background: #fff;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
