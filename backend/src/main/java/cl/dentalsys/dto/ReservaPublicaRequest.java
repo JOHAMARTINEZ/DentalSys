@@ -38,6 +38,8 @@ public record ReservaPublicaRequest(
         @NotNull
         Integer idSucursal,
 
+        Integer idMotivo,
+
         @NotNull
         @Future
         LocalDateTime fechaHora,

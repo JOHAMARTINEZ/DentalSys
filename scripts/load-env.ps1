@@ -16,7 +16,7 @@ Get-Content $envFile | ForEach-Object {
         $name = $matches[1].Trim()
         $value = $matches[2].Trim()
 
-[Environment]::SetEnvironmentVariable($name, $value, "Process")
+        [Environment]::SetEnvironmentVariable($name, $value, "Process")
         Write-Host "  - $name cargada" -ForegroundColor Green
     }
 }

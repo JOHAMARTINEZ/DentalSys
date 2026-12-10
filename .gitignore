@@ -1,12 +1,9 @@
-# Sistema operativo
 .DS_Store
 Thumbs.db
 
-# Visual Studio Code
 .vscode/
 !.vscode/extensions.json
 
-# Node.js / React / Vite
 node_modules/
 dist/
 .vite/
@@ -15,30 +12,27 @@ yarn-debug.log*
 yarn-error.log*
 pnpm-debug.log*
 
-# Variables de entorno
 .env
 .env.local
 .env.development.local
 .env.test.local
 .env.production.local
 
-# Java / Spring Boot
 target/
 *.class
 *.jar
 *.war
 *.log
 
-# IntelliJ IDEA
 .idea/
 *.iml
 *.iws
 *.ipr
 
-# Maven
 .mvn/wrapper/maven-wrapper.jar
 
-# Archivos temporales
 *.tmp
 *.temp
 *.swp
+
+database/datos_demo.sql

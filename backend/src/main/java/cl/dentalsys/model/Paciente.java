@@ -1,5 +1,6 @@
 package cl.dentalsys.model;
 
+import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -9,9 +10,11 @@ import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
-import java.time.LocalDate;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
+
+import java.time.LocalDate;
+
 @Entity
 @Table(name = "paciente")
 public class Paciente {
@@ -39,13 +42,23 @@ public class Paciente {
     @Column(name = "correo", length = 150)
     private String correo;
 
-    @Column(name = "direccion", length = 255)
+    @Column(name = "direccion", length = 200)
     private String direccion;
+
+    @Column(name = "apoderado_nombre", length = 150)
+    private String apoderadoNombre;
+
+    @Column(name = "apoderado_rut", length = 12)
+    private String apoderadoRut;
+
+    @Column(name = "apoderado_telefono", length = 20)
+    private String apoderadoTelefono;
 
     @JdbcTypeCode(SqlTypes.TINYINT)
     @Column(name = "estado", nullable = false)
     private Integer estado = 1;
 
+    @JsonIgnore
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "id_usuario")
     private Usuario usuario;
@@ -115,6 +128,30 @@ public class Paciente {
 
     public void setDireccion(String direccion) {
         this.direccion = direccion;
+    }
+
+    public String getApoderadoNombre() {
+        return apoderadoNombre;
+    }
+
+    public void setApoderadoNombre(String apoderadoNombre) {
+        this.apoderadoNombre = apoderadoNombre;
+    }
+
+    public String getApoderadoRut() {
+        return apoderadoRut;
+    }
+
+    public void setApoderadoRut(String apoderadoRut) {
+        this.apoderadoRut = apoderadoRut;
+    }
+
+    public String getApoderadoTelefono() {
+        return apoderadoTelefono;
+    }
+
+    public void setApoderadoTelefono(String apoderadoTelefono) {
+        this.apoderadoTelefono = apoderadoTelefono;
     }
 
     public Integer getEstado() {

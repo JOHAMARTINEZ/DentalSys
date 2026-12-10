@@ -5,5 +5,6 @@ public enum EstadoCita {
     RESERVADA,
     CONFIRMADA,
     COMPLETADA,
-    CANCELADA
+    CANCELADA,
+    NO_ASISTIO
 }
